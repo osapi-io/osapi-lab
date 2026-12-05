@@ -171,6 +171,11 @@ build {
   }
 
   provisioner "file" {
+    source      = "${path.root}/osapi-rescue-boot.service"
+    destination = "/tmp/lab/osapi-rescue-boot.service"
+  }
+
+  provisioner "file" {
     content     = local.agent_config
     destination = "/tmp/lab/osapi.yaml"
   }
@@ -218,6 +223,7 @@ build {
         "install -m 0600 /tmp/lab/osapi.yaml /etc/osapi/osapi.yaml",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",
         "install -m 0644 /tmp/lab/osapi-agent.service /etc/systemd/system/osapi-agent.service",
+        "install -m 0644 /tmp/lab/osapi-rescue-boot.service /etc/systemd/system/osapi-rescue-boot.service",
         # A config that osapi refuses fails the build, not the boot of a VM.
         "! /usr/local/bin/osapi -f /etc/osapi/osapi.yaml client health liveness 2>&1 | grep -q 'invalid config'",
       ],
@@ -225,6 +231,7 @@ build {
       [
         "systemctl daemon-reload",
         "systemctl enable osapi-agent.service",
+        "systemctl enable osapi-rescue-boot.service",
         "rm -rf /tmp/lab",
         # Every clone of this image must get its own machine ID, which osapi
         # uses as the agent's identity. An empty file makes systemd generate

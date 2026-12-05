@@ -22,33 +22,6 @@
     regexp: ^revision=
     line: revision={{ lab_build_revision }}
 
-# The boot rolls back each pending change of osapi: after a reboot the
-# controller cannot confirm a change from before it. osapi agent service
-# install writes the same unit on a host that it installs.
-- name: Install the boot rescue of the pending changes
-  ansible.builtin.copy:
-    dest: /etc/systemd/system/osapi-rescue-boot.service
-    mode: "0644"
-    content: |
-      # Written by the lab, as osapi agent service install writes it.
-      [Unit]
-      Description=osapi rescue of the pending changes at boot
-      After=network.target
-      Before=osapi-agent.service
-
-      [Service]
-      Type=oneshot
-      ExecStart=/usr/local/bin/osapi -f /etc/osapi/osapi.yaml agent rescue --all
-
-      [Install]
-      WantedBy=multi-user.target
-
-- name: Enable the boot rescue
-  ansible.builtin.systemd_service:
-    name: osapi-rescue-boot
-    enabled: true
-    daemon_reload: true
-
 # The copy renamed a new file over the binary, so an agent that started before
 # it runs a file that is gone. This finds it also when a run broke after the
 # copy and before the restart: the next run restarts the agent.
