@@ -1,0 +1,15 @@
+# The same template that osapi agent service install writes: the rescue of one
+# pending change. osapi starts the instance osapi-rescue@<job>.service, which
+# waits for the rescue time of the job and rolls the change back. See
+# SystemdInstance in internal/initsys/initsys.go of osapi, and rescueUnit in
+# internal/cli/commands/agentservice/methods.go. The unit tells systemd that it
+# is ready after it loaded the job, so a start that returns is a rescue that
+# waits. The lab agent runs as root, so it needs no sudo rule for the unit.
+[Unit]
+Description=osapi rescue of job %i
+After=network.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/osapi -f /etc/osapi/osapi.yaml agent rescue --wait --job %i
+Restart=on-failure
