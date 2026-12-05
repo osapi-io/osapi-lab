@@ -11,3 +11,4 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/osapi -f /etc/osapi/osapi.yaml agent rescue --wait --job %i
+Restart=on-failure
