@@ -181,6 +181,11 @@ build {
   }
 
   provisioner "file" {
+    source      = "${path.root}/osapi-netplan-check@.service"
+    destination = "/tmp/lab/osapi-netplan-check@.service"
+  }
+
+  provisioner "file" {
     content     = local.agent_config
     destination = "/tmp/lab/osapi.yaml"
   }
@@ -230,6 +235,7 @@ build {
         "install -m 0644 /tmp/lab/osapi-agent.service /etc/systemd/system/osapi-agent.service",
         "install -m 0644 /tmp/lab/osapi-rescue-boot.service /etc/systemd/system/osapi-rescue-boot.service",
         "install -m 0644 /tmp/lab/osapi-rescue@.service /etc/systemd/system/osapi-rescue@.service",
+        "install -m 0644 /tmp/lab/osapi-netplan-check@.service /etc/systemd/system/osapi-netplan-check@.service",
         # A config that osapi refuses fails the build, not the boot of a VM.
         "! /usr/local/bin/osapi -f /etc/osapi/osapi.yaml client health liveness 2>&1 | grep -q 'invalid config'",
       ],
