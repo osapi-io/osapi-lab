@@ -22,6 +22,29 @@
     regexp: ^revision=
     line: revision={{ lab_build_revision }}
 
+# The units of the rescue and the check of a pending change are the files of
+# packer/, as the image bakes them. A VM that upgrades in place is never baked
+# again, so this installs them there: a bump and a deploy both reach it. The
+# files are the units that osapi agent service install writes.
+- name: Install the units of the rescue and the check
+  ansible.builtin.copy:
+    src: "{{ lab_root }}/packer/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - osapi-rescue-boot.service
+    - osapi-rescue@.service
+    - osapi-netplan-check@.service
+  register: lab_agent_units
+
+- name: Enable the boot rescue unit
+  ansible.builtin.systemd_service:
+    name: osapi-rescue-boot
+    enabled: true
+    daemon_reload: "{{ lab_agent_units is changed }}"
+
 # The copy renamed a new file over the binary, so an agent that started before
 # it runs a file that is gone. This finds it also when a run broke after the
 # copy and before the restart: the next run restarts the agent.
