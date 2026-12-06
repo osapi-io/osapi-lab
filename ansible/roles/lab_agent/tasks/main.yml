@@ -22,28 +22,92 @@
     regexp: ^revision=
     line: revision={{ lab_build_revision }}
 
-# The units of the rescue and the check of a pending change are the files of
-# packer/, as the image bakes them. A VM that upgrades in place is never baked
-# again, so this installs them there: a bump and a deploy both reach it. The
-# files are the units that osapi agent service install writes.
-- name: Install the units of the rescue and the check
-  ansible.builtin.copy:
-    src: "{{ lab_root }}/packer/{{ item }}"
-    dest: "/etc/systemd/system/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop:
-    - osapi-rescue-boot.service
-    - osapi-rescue@.service
-    - osapi-netplan-check@.service
-  register: lab_agent_units
+# The agent runs as osapi, as osapi agent service install makes it on a host:
+# the osapi user, its sandboxed unit, the root broker, the enabled list and the
+# units of the rescue. The image bakes none of them, so a new clone installs
+# here, and a bump installs again with its build. --force replaces the config,
+# so the run keeps the lab's config and puts it back after the install.
+- name: Check whether the broker is installed
+  ansible.builtin.stat:
+    path: /etc/systemd/system/osapi-privileged.socket
+  register: lab_agent_broker
 
-- name: Enable the boot rescue unit
-  ansible.builtin.systemd_service:
-    name: osapi-rescue-boot
-    enabled: true
-    daemon_reload: "{{ lab_agent_units is changed }}"
+- name: Keep whether the run installs the agent
+  ansible.builtin.set_fact:
+    lab_agent_install: "{{ lab_agent_update | bool or not lab_agent_broker.stat.exists }}"
+
+- name: Read the lab's config of the agent
+  when: lab_agent_install
+  ansible.builtin.slurp:
+    src: /etc/osapi/osapi.yaml
+  register: lab_agent_config
+  no_log: true
+
+- name: List the behaviors of the build
+  when: lab_agent_install
+  ansible.builtin.command: /usr/local/bin/osapi dsl behavior list --json
+  register: lab_agent_behaviors
+  changed_when: false
+
+# Each behavior is in the enabled list, so the lab tests each one through the
+# broker, as CI does.
+- name: Install the agent and the root broker
+  when: lab_agent_install
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/osapi
+      - agent
+      - service
+      - install
+      - --join
+      - "{{ (lab_agent_config.content | b64decode | from_yaml).agent.join }}"
+      - --privileged
+      - "{{ (lab_agent_behaviors.stdout | from_json)['items'] | map(attribute='name') | join(',') }}"
+      - --force
+      - --json
+  no_log: true
+  changed_when: true
+
+- name: Put the lab's config back
+  when: lab_agent_install
+  ansible.builtin.copy:
+    content: "{{ lab_agent_config.content | b64decode }}"
+    dest: /etc/osapi/osapi.yaml
+    owner: osapi
+    group: osapi
+    mode: "0600"
+  no_log: true
+
+# A VM that upgrades in place ran a root agent, with its keys in the old key
+# directory and its state as root. The keys move to the key directory of the
+# install, over the keys that the new agent made before the config came back:
+# the controller admitted the old ones. Then osapi gets each file, and the key
+# directory keeps the group osapi-admin.
+- name: Give the agent's state to osapi
+  when: lab_agent_install
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if [ -d /etc/osapi/pki/agent ]; then
+      cp -a /etc/osapi/pki/agent/. /var/lib/osapi/pki/
+      rm -rf /etc/osapi/pki/agent
+      rmdir /etc/osapi/pki 2>/dev/null || true
+    fi
+    # The join record names its creds file by the path of the old directory.
+    if [ -f /var/lib/osapi/pki/nats-join.json ]; then
+      sed -i 's#/etc/osapi/pki/agent/#/var/lib/osapi/pki/#g' /var/lib/osapi/pki/nats-join.json
+    fi
+    chown -R osapi:osapi /var/lib/osapi
+    chgrp -R osapi-admin /var/lib/osapi/pki
+    chmod 2750 /var/lib/osapi/pki
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+# The broker runs ping now, so the range of unprivileged ping is not needed.
+- name: Remove the ping range of the old image
+  ansible.builtin.file:
+    path: /etc/sysctl.d/90-osapi-ping.conf
+    state: absent
 
 # The copy renamed a new file over the binary, so an agent that started before
 # it runs a file that is gone. This finds it also when a run broke after the
@@ -61,7 +125,7 @@
   check_mode: false
 
 - name: Restart the agent
-  when: lab_agent_restart | bool or 'replaced' in lab_agent_exe.stdout
+  when: lab_agent_restart | bool or lab_agent_install or 'replaced' in lab_agent_exe.stdout
   ansible.builtin.systemd_service:
     name: osapi-agent
     state: restarted

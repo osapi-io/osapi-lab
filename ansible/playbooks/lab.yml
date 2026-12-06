@@ -196,7 +196,7 @@
         tasks_from: snapshot
 
 - name: Agents
-  hosts: vms_update:vms_restart
+  hosts: vms_update:vms_restart:vms_install
   gather_facts: false
   become: true
   tags: [vms]

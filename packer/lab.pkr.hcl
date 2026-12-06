@@ -97,8 +97,8 @@ locals {
   # The packages that osapi's behaviors run, so the lab can test them:
   # - Docker, for the container behaviors: docker.io on Ubuntu and Debian,
   #   moby-engine on Fedora, docker on openSUSE. Each has the daemon and the
-  #   CLI. The agent runs
-  #   as root, so no user joins the docker group.
+  #   CLI. The agent runs as osapi with no root group: the root broker runs
+  #   docker for it, so no user joins the docker group.
   # - chrony, for the ntp behavior, which runs chronyc. On Ubuntu and Debian
   #   it replaces systemd-timesyncd.
   # - no unattended-upgrades on Ubuntu and Debian. A VM gets its packages when
@@ -166,26 +166,6 @@ build {
   }
 
   provisioner "file" {
-    source      = "${path.root}/osapi-agent.service"
-    destination = "/tmp/lab/osapi-agent.service"
-  }
-
-  provisioner "file" {
-    source      = "${path.root}/osapi-rescue-boot.service"
-    destination = "/tmp/lab/osapi-rescue-boot.service"
-  }
-
-  provisioner "file" {
-    source      = "${path.root}/osapi-rescue@.service"
-    destination = "/tmp/lab/osapi-rescue@.service"
-  }
-
-  provisioner "file" {
-    source      = "${path.root}/osapi-netplan-check@.service"
-    destination = "/tmp/lab/osapi-netplan-check@.service"
-  }
-
-  provisioner "file" {
     content     = local.agent_config
     destination = "/tmp/lab/osapi.yaml"
   }
@@ -193,11 +173,6 @@ build {
   provisioner "file" {
     content     = "${var.ssh_pubkey}\n"
     destination = "/tmp/lab/authorized_keys"
-  }
-
-  provisioner "file" {
-    content     = "net.ipv4.ping_group_range = 0 2147483647\n"
-    destination = "/tmp/lab/90-osapi-ping.conf"
   }
 
   provisioner "file" {
@@ -226,24 +201,19 @@ build {
       [
         "systemctl enable docker.service",
         "systemctl enable chronyd.service || systemctl enable chrony.service",
-        # osapi's ping provider uses unprivileged ICMP sockets.
-        "install -m 0644 /tmp/lab/90-osapi-ping.conf /etc/sysctl.d/90-osapi-ping.conf",
-        "install -d -m 0755 /etc/osapi /var/lib/osapi /etc/osapi-lab",
+        "install -d -m 0755 /etc/osapi /etc/osapi-lab",
         "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
         "install -m 0600 /tmp/lab/osapi.yaml /etc/osapi/osapi.yaml",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",
-        "install -m 0644 /tmp/lab/osapi-agent.service /etc/systemd/system/osapi-agent.service",
-        "install -m 0644 /tmp/lab/osapi-rescue-boot.service /etc/systemd/system/osapi-rescue-boot.service",
-        "install -m 0644 /tmp/lab/osapi-rescue@.service /etc/systemd/system/osapi-rescue@.service",
-        "install -m 0644 /tmp/lab/osapi-netplan-check@.service /etc/systemd/system/osapi-netplan-check@.service",
         # A config that osapi refuses fails the build, not the boot of a VM.
         "! /usr/local/bin/osapi -f /etc/osapi/osapi.yaml client health liveness 2>&1 | grep -q 'invalid config'",
       ],
       local.agent_dropin[var.distro],
       [
+        # The image has no agent unit. The lab_agent role installs the agent
+        # with osapi agent service install on each run that reaches the VM:
+        # the osapi user, the broker and the rescue units, as on a host.
         "systemctl daemon-reload",
-        "systemctl enable osapi-agent.service",
-        "systemctl enable osapi-rescue-boot.service",
         "rm -rf /tmp/lab",
         # Every clone of this image must get its own machine ID, which osapi
         # uses as the agent's identity. An empty file makes systemd generate
