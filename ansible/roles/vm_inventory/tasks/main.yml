@@ -2,7 +2,8 @@
 # Finds each VM of lab_vms that runs on the hub, and adds it to the inventory,
 # reached over SSH through the hub. Each running VM is in the group vms, a VM
 # that upgrades in place also in vms_in_place, and a VM that the run gives a
-# new binary or restarts also in vms_update or vms_restart. Runs on the hub.
+# new binary or restarts also in vms_update or vms_restart, and a VM that the
+# run clones again also in vms_install. Runs on the hub.
 
 # A VM of the run that just started gets its address in some seconds: the run
 # waits for it. Each other VM is running or not, and gets no wait.
@@ -25,7 +26,8 @@
       {{ ['vms']
          + (['vms_in_place'] if item.item.name in lab_in_place else [])
          + (['vms_update'] if item.item.name in (lab_update_vms | map(attribute='name')) else [])
-         + (['vms_restart'] if item.item.name in (lab_restart_vms | map(attribute='name')) else []) }}
+         + (['vms_restart'] if item.item.name in (lab_restart_vms | map(attribute='name')) else [])
+         + (['vms_install'] if item.item.name in (lab_replace_vms | map(attribute='name')) else []) }}
     ansible_host: "{{ item.stdout }}"
     ansible_user: "{{ lab_vm_user }}"
     ansible_ssh_private_key_file: "{{ lab_ssh_key }}"

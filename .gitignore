@@ -3,7 +3,7 @@
 
 # Everything a lab generates on this machine: builds, rendered configs,
 # secrets, the VMs' SSH key.
-.lab/
+.lab
 
 # A global gitignore often excludes .envrc. This one holds no names or secrets,
 # so it is committed.
