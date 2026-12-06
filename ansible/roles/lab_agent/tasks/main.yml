@@ -115,7 +115,9 @@
     executable: /bin/bash
   changed_when: true
 
-# The broker runs ping now, so the range of unprivileged ping is not needed.
+# The agent pings on an ICMP datagram socket, which needs its group in
+# net.ipv4.ping_group_range. The 50-default.conf of systemd sets the range to
+# each group on each image, so the old file of the image is not needed.
 - name: Remove the ping range of the old image
   ansible.builtin.file:
     path: /etc/sysctl.d/90-osapi-ping.conf
