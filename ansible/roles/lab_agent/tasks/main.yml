@@ -116,8 +116,9 @@
   changed_when: true
 
 # The agent pings on an ICMP datagram socket, which needs its group in
-# net.ipv4.ping_group_range. The 50-default.conf of systemd sets the range to
-# each group on each image, so the old file of the image is not needed.
+# net.ipv4.ping_group_range. osapi agent service install widens the range
+# when it does not hold that group: Ubuntu keeps the kernel default, which
+# holds no group. Thus the old file of the image is not needed.
 - name: Remove the ping range of the old image
   ansible.builtin.file:
     path: /etc/sysctl.d/90-osapi-ping.conf
