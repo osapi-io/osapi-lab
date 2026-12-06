@@ -1,0 +1,16 @@
+# The same unit that osapi agent service install writes: SystemdOneshot in
+# internal/initsys/initsys.go of osapi, with the rescue-boot service of
+# internal/cli/commands/agentservice/methods.go. After a reboot the controller
+# cannot confirm a pending change from before it, so the boot rolls each one
+# back before the agent starts.
+[Unit]
+Description=osapi rescue of the pending changes at boot
+After=network.target
+Before=osapi-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/osapi -f /etc/osapi/osapi.yaml agent rescue --all
+
+[Install]
+WantedBy=multi-user.target
