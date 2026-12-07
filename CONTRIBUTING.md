@@ -27,6 +27,7 @@ Install the tools with [mise]:
 mise install
 ```
 
+- **[Go].** It builds the MCP server of the lab, and runs its tests.
 - **[uv].** A Python package runner. `just md-fmt` uses it to run [mdformat].
   The Ansible recipes use it to install Ansible into `ansible/.venv`, at the
   versions that `ansible/uv.lock` pins. Git ignores `ansible/.venv`.
@@ -73,7 +74,7 @@ for the user that `ansible_user` in your inventory names.
 On your machine, in this repository, run:
 
 ```bash
-mise install                                           # just, uv, packer
+mise install                                           # go, just, uv, packer
 cp ansible/inventory.example.yml ansible/inventory.yml # your hub and osapi checkout
 direnv allow                                           # `osapi` here talks to the lab
 just fetch deploy                                      # everything
@@ -99,6 +100,7 @@ it.
 | Stop processes and VMs, and start them again    | `just stop`, `just start`       | hub and VMs  |
 | Run osapi's integration suite on each agent     | `just int`, `just int ubuntu-1` | the agents   |
 | Run this machine as an agent too                | `just agent`                    | this machine |
+| Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`     | this machine |
 | Remove the lab from the hub                     | `just teardown`                 | the hub      |
 
 Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
@@ -116,6 +118,23 @@ again.
 
 If the checkout and `packer/` did not change, `deploy` changes nothing. `just`
 with no arguments lists all the recipes, not only these.
+
+### Drive the lab from an agent
+
+`just mcp` builds the MCP server of the lab, admits it through the macOS
+firewall, and runs it under launchd on this machine. It listens only on the
+tailnet addresses of this machine, on port 8765. Connect a client from a
+different machine on the tailnet:
+
+```bash
+claude mcp add --transport http osapi-lab http://<this-machine>.<tailnet>.ts.net:8765/mcp
+```
+
+Each call of a tool writes one line to `.lab/mcp/audit.log`, with the caller
+that Tailscale names. `known-failures.yaml` names each known failure of the
+integration suite, with its issue. The
+[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-mcp-server)
+lists the tools.
 
 ### Change one part of the lab
 
@@ -240,6 +259,8 @@ If a person must give a value for a new setting, put the setting in
 
 `just test` runs all the checks:
 
+- the Go checks of the MCP server: `go mod tidy`, the names of the test files,
+  the format, the lint, dead code, and the unit tests at 100% coverage
 - the format of the markdown and the justfiles
 - the `production` profile of ansible-lint, which parses every playbook
 - the format of the Packer templates
@@ -251,6 +272,7 @@ and no VMs. Thus also run the change on a lab:
 | ------------------ | ------------------------------------------------- |
 | `packer/`          | `just deploy`, which bakes again                  |
 | a role or playbook | `just deploy` with the target that uses it, twice |
+| the MCP server     | `just mcp`, then call each tool that you changed  |
 
 The second run of a playbook must report `changed=0`. Then make sure that the
 lab is in good condition. [Read `just list`](#read-just-list) tells how.
@@ -348,6 +370,7 @@ Open a [Discussion] on GitHub.
 [conventional commits]: https://www.conventionalcommits.org
 [direnv]: https://direnv.net
 [discussion]: https://github.com/osapi-io/osapi-lab/discussions
+[go]: https://go.dev
 [just]: https://just.systems
 [mdformat]: https://pypi.org/project/mdformat/
 [mise]: https://mise.jdx.dev

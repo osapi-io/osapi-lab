@@ -1,0 +1,56 @@
+---
+# Builds the MCP server of the lab, admits it through the macOS firewall, and
+# runs it under launchd on this machine. It restarts when its binary changed.
+
+- name: Make the directory of the server
+  ansible.builtin.file:
+    path: "{{ lab_state }}/mcp"
+    state: directory
+    mode: "0700"
+
+# go build writes beside the target and renames it, so the running server keeps
+# its own inode. The build is the same for the same source, so the checksum
+# tells whether the binary changed.
+- name: Build the server
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      mise trust -q .
+      before=$(shasum -a 256 {{ mcp_server_bin | quote }} 2>/dev/null | cut -c1-64 || true)
+      mise exec -- go build -trimpath -o {{ (mcp_server_bin ~ '.new') | quote }} .
+      mv -f {{ (mcp_server_bin ~ '.new') | quote }} {{ mcp_server_bin | quote }}
+      after=$(shasum -a 256 {{ mcp_server_bin | quote }} | cut -c1-64)
+      [ "$before" = "$after" ] || echo changed
+    chdir: "{{ lab_root }}"
+    executable: /bin/bash
+  environment:
+    CGO_ENABLED: "0"
+  register: mcp_server_build
+  changed_when: "'changed' in mcp_server_build.stdout"
+
+# A peer reaches the server only when the firewall admits it. The firewall
+# knows an unsigned program by its signature, so each new build needs this.
+- name: Admit the server through the firewall
+  ansible.builtin.include_role:
+    name: firewall
+  vars:
+    firewall_app: "{{ mcp_server_bin }}"
+
+- name: Run the server under launchd
+  ansible.builtin.include_role:
+    name: launchd
+  vars:
+    launchd_label: "{{ lab_labels.mcp }}"
+    launchd_program_arguments:
+      - "{{ mcp_server_bin }}"
+      - -lab-dir
+      - "{{ lab_root }}"
+      - -port
+      - "{{ mcp_server_port | string }}"
+    launchd_working_directory: "{{ lab_root }}"
+    launchd_log: "{{ mcp_server_log }}"
+    launchd_environment:
+      PATH: "{{ mcp_server_path }}"
+    launchd_inputs:
+      - "{{ mcp_server_bin }}"
+    launchd_inputs_record: "{{ lab_state }}/mcp/server.inputs"

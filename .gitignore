@@ -16,3 +16,6 @@
 # The real inventory names your machines; the venv is uv's.
 ansible/inventory.yml
 ansible/.venv/
+
+# The coverage of the Go tests of the MCP server.
+.coverage/

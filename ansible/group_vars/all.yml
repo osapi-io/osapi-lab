@@ -199,4 +199,6 @@ lab_labels:
   nats: "{{ lab_label_prefix }}.nats"
   controller: "{{ lab_label_prefix }}.controller"
   jaeger: "{{ lab_label_prefix }}.jaeger"
+  # The MCP server, on the machine that runs `just`, not on the hub.
+  mcp: "{{ lab_label_prefix }}.mcp"
 lab_vm_label_prefix: "{{ lab_label_prefix }}.vm."

@@ -15,6 +15,15 @@
   <key>WorkingDirectory</key>
   <string>{{ launchd_working_directory | e }}</string>
 {% endif %}
+{% if launchd_environment %}
+  <key>EnvironmentVariables</key>
+  <dict>
+{% for key, value in launchd_environment | dictsort %}
+    <key>{{ key | e }}</key>
+    <string>{{ value | e }}</string>
+{% endfor %}
+  </dict>
+{% endif %}
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

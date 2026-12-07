@@ -10,6 +10,9 @@ launchd_program_arguments: []
 launchd_working_directory: ""
 # stdout and stderr both go here when set.
 launchd_log: ""
+# The environment of the program, such as PATH. launchd gives an agent only
+# the system PATH.
+launchd_environment: {}
 # Restart the program whenever it exits.
 launchd_keep_alive: true
 # Restart it now even when the plist did not change, such as after its binary

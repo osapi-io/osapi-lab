@@ -1,0 +1,8 @@
+---
+# Stops the MCP server of the lab. Its plist and its binary stay.
+- name: Stop the server
+  ansible.builtin.include_role:
+    name: launchd
+    tasks_from: stop
+  vars:
+    launchd_label: "{{ lab_labels.mcp }}"

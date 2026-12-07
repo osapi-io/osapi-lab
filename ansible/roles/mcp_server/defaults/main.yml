@@ -1,0 +1,16 @@
+---
+# The MCP server of the lab (osapi-lab#127), on the machine that runs `just`:
+# the server reads .lab and runs ssh, gh and the osapi client beside the
+# checkout, as the recipes do.
+
+# The port on each tailnet address of this machine. The server binds no other
+# address.
+mcp_server_port: 8765
+# The server binary, built from the Go module at the root of the checkout.
+mcp_server_bin: "{{ lab_state }}/bin/osapi-lab-mcp"
+# The log of the server: what it listens on, and each refused request. Each
+# call of a tool goes to the audit log, .lab/mcp/audit.log.
+mcp_server_log: "{{ lab_state }}/mcp/server.log"
+# The programs of the tools: ssh in /usr/bin, gh in Homebrew. launchd starts an
+# agent with only the system PATH.
+mcp_server_path: "{{ lookup('ansible.builtin.env', 'PATH') }}"

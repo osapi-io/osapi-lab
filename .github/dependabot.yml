@@ -21,3 +21,14 @@ updates:
       semver-major-days: 14
     commit-message:
       prefix: chore
+
+  # go.mod of the MCP server of the lab.
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    commit-message:
+      prefix: chore

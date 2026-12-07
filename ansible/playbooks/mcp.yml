@@ -1,0 +1,12 @@
+---
+# The MCP server of the lab on this machine: `just mcp` builds and runs it,
+# `just mcp-stop` stops it. It holds no lock: it changes no image and no VM.
+- name: MCP server
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Run or stop the server
+      ansible.builtin.include_role:
+        name: mcp_server
+        tasks_from: "{{ 'stop' if (mcp_server_stop | default(false) | bool) else 'main' }}"

@@ -1,0 +1,14 @@
+---
+# The failures of osapi's integration suite in the lab that have an issue.
+# int_summary of the MCP server reads this file: it reports a failure that an
+# entry covers as known, with the issue, and each other failure as new.
+#
+# Each entry:
+#   test:    the full name of a test, such as TestBehaviorSmokeSuite/TestWrites/ntp_create_X.
+#            It also covers each subtest of that test.
+#   issue:   the URL of the issue of the failure. Required.
+#   vms:     only on these VMs. Leave it out for each VM.
+#   clients: only through these clients, cli or sdk. Leave it out for each.
+#
+# Remove an entry when its issue closes.
+[]
