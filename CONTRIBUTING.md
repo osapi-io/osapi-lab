@@ -139,8 +139,8 @@ claude mcp add --transport http osapi-lab http://<this-machine>.<tailnet>.ts.net
 ```
 
 The macOS firewall holds each connection from a peer to a binary that it did not
-admit. `just mcp` admits each new build with `sudo -n socketfilterfw`. Before
-the first `just mcp`, run this one time. It asks for your sudo password:
+admit. `just mcp` admits the server on each run with `sudo -n socketfilterfw`.
+Before the first `just mcp`, run this one time. It asks for your sudo password:
 
 ```bash
 just firewall-sudoers
