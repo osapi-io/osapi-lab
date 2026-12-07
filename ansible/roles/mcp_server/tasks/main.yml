@@ -29,6 +29,19 @@
   register: mcp_server_install
   changed_when: "'changed' in mcp_server_install.stdout"
 
+# The sudoers file of `just firewall-sudoers` lets this run admit the build
+# with no password. The firewall reports a new unsigned build as permitted, so
+# each new build is admitted. Loopback works without the admit, so a refusal
+# does not fail the role.
+- name: Admit the server through the firewall
+  ansible.builtin.include_role:
+    name: firewall
+  vars:
+    firewall_app: "{{ mcp_server_bin }}"
+    firewall_allow_incoming: false
+    firewall_admit_always: "{{ mcp_server_install is changed }}"
+    firewall_required: false
+
 - name: Run the server under launchd
   ansible.builtin.include_role:
     name: launchd
@@ -90,10 +103,8 @@
   failed_when: false
   check_mode: false
 
-# sudo asks for a password on this machine, so a person admits the binary.
-# The admit of the server binary is the owner's decision. The role does not
-# fail: loopback works without it.
-- name: Tell a person how to admit the server through the firewall
+# Loopback works without the tailnet, so the role does not fail.
+- name: Tell a person that a peer cannot reach the server
   when: >-
     mcp_server_url.rc != 0
     or mcp_server_reach.stdout | default('') is not regex('^[1-5][0-9][0-9]$')
@@ -105,7 +116,8 @@
            else 'The hub did not answer: ' ~ (mcp_server_reach.stderr | trim)
            if mcp_server_reach.rc != 0 and mcp_server_reach.stdout == ''
            else 'The hub could not reach the server at ' ~ mcp_server_url.stdout }}.
-        Loopback works. If the firewall holds the server, admit it for the
-        peers of the tailnet:
-      - sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add {{ mcp_server_bin }}
-      - sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp {{ mcp_server_bin }}
+        Loopback works.
+      - >-
+        {{ 'sudo refused the admit of the firewall (' ~ firewall_refusal ~ '). Run just firewall-sudoers one time, then just mcp again.'
+           if not (firewall_admitted | bool)
+           else 'The firewall admitted the server.' }}

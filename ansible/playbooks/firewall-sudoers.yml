@@ -1,0 +1,10 @@
+---
+# The sudoers file that lets `just mcp` admit each new build of osapi-mcp
+# through the firewall of this machine, with no password. A person runs it
+# with `just firewall-sudoers`. It holds no lock: it changes no image and no VM.
+- name: Firewall sudoers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - firewall_sudoers

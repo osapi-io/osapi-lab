@@ -46,6 +46,10 @@ place of recipes and text output: `lab_status`, `int_summary`, `denials` and
 because no tool does the work, record it with its `feedback` tool. CONTRIBUTING
 tells how to connect.
 
+`just firewall-sudoers` changes the sudo rules of this machine, and asks for the
+sudo password. Give it to the person to run. When `just mcp` says that sudo
+refused the admit, tell the person, and do not run `socketfilterfw` yourself.
+
 ## The lab is real machines
 
 Start with a recipe that CONTRIBUTING marks as one that changes nothing. If a

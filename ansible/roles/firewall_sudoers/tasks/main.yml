@@ -1,0 +1,28 @@
+---
+# Writes the sudoers file of firewall_sudoers_path. A person runs it with
+# `just firewall-sudoers`, which asks for the sudo password: it is a change to
+# the security settings of this machine.
+
+# A home directory or a user with a character that the regex of the rule
+# reads, such as "." or "+", would widen the rule.
+- name: Check the user and the home directory
+  ansible.builtin.assert:
+    that:
+      - firewall_sudoers_user is regex('^[A-Za-z0-9_][A-Za-z0-9_-]*$')
+      - firewall_sudoers_home is regex('^(/[A-Za-z0-9_-]+)+$')
+    fail_msg: >-
+      The user and the home directory must have only letters, digits, "_" and
+      "-", so that the rule allows no more than its paths.
+    quiet: true
+
+# visudo checks the file before it replaces the old one, so a bad file never
+# locks sudo.
+- name: Write {{ firewall_sudoers_path }}
+  become: true
+  ansible.builtin.template:
+    src: osapi-lab-firewall.j2
+    dest: "{{ firewall_sudoers_path }}"
+    owner: root
+    group: wheel
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

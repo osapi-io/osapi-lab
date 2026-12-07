@@ -101,6 +101,7 @@ it.
 | Run osapi's integration suite on each agent     | `just int`, `just int ubuntu-1` | the agents   |
 | Run this machine as an agent too                | `just agent`                    | this machine |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`     | this machine |
+| Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`         | this machine |
 | Remove the lab from the hub                     | `just teardown`                 | the hub      |
 
 Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
@@ -138,9 +139,20 @@ claude mcp add --transport http osapi-lab http://<this-machine>.<tailnet>.ts.net
 ```
 
 The macOS firewall holds each connection from a peer to a binary that it did not
-admit. `just mcp` asks the hub to connect to the server. When no answer comes,
-it prints two `sudo socketfilterfw` commands. Run them one time for each version
-of osapi-mcp. The run does not fail, because loopback works without them.
+admit. `just mcp` admits each new build with `sudo -n socketfilterfw`. Before
+the first `just mcp`, run this one time. It asks for your sudo password:
+
+```bash
+just firewall-sudoers
+```
+
+It writes `/etc/sudoers.d/osapi-lab-firewall`, and `visudo` checks the file
+first. The rule lets your user run `socketfilterfw` with no password only for
+`--add`, `--unblockapp` and `--getappblocked`, each with one path under your
+home directory. It does not allow a change to the global state of the firewall.
+After the admit, `just mcp` asks the hub to connect to the server. When no
+answer comes, it tells why. The run does not fail, because loopback works
+without the admit.
 
 `known-failures.yaml` names each known failure of the integration suite, with
 its issue, for the `int_summary` tool. The
@@ -252,12 +264,12 @@ disk of a Tart VM, and boots it one time with the seed. The seed makes the
 new base, and the images that use it bake again.
 
 **Put behavior in a role. A playbook only lists roles.** A role is the unit that
-you use again. The general roles are `packer`, `tart_vm`, `tart_base`, `launchd`
-and `firewall`. They know nothing about osapi. They get their inputs as
-variables. Each role declares these variables with defaults in its
-`defaults/main.yml`. The osapi roles (`build`, `secrets`, `hub`, `lab_vm`,
-`client`) use the general roles. Make a new role a general role, unless it must
-know about osapi.
+you use again. The general roles are `packer`, `tart_vm`, `tart_base`,
+`launchd`, `firewall` and `firewall_sudoers`. They know nothing about osapi.
+They get their inputs as variables. Each role declares these variables with
+defaults in its `defaults/main.yml`. The osapi roles (`build`, `secrets`, `hub`,
+`lab_vm`, `client`) use the general roles. Make a new role a general role,
+unless it must know about osapi.
 
 **Make each role safe to run two times.** A task reports `changed` only when it
 changed something. Thus the second run of a playbook reports `changed=0`.

@@ -213,10 +213,15 @@ lab-session name cmd:
     trap 'just unlock {{ quote(name) }}' EXIT
     LAB_SESSION={{ quote(name) }} bash -c {{ quote(cmd) }}
 
-# Install osapi-mcp and run it under launchd on this machine; print the firewall commands when a peer cannot reach it
+# Install osapi-mcp, admit it through the firewall, and run it under launchd on this machine; tell when a peer cannot reach it
 [group('lab')]
 mcp:
     just ansible-run mcp
+
+# Let `just mcp` admit each new build through the firewall with no password: writes /etc/sudoers.d/osapi-lab-firewall, and asks for the sudo password
+[group('lab')]
+firewall-sudoers:
+    just ansible-run firewall-sudoers -K
 
 # Stop the MCP server of the lab on this machine
 [group('lab')]
