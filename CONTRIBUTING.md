@@ -148,11 +148,11 @@ just firewall-sudoers
 
 It writes `/etc/sudoers.d/osapi-lab-firewall`, and `visudo` checks the file
 first. The rule lets your user run `socketfilterfw` with no password only for
-`--add`, `--unblockapp` and `--getappblocked`, each with one path under your
-home directory. It does not allow a change to the global state of the firewall.
-After the admit, `just mcp` asks the hub to connect to the server. When no
-answer comes, it tells why. The run does not fail, because loopback works
-without the admit.
+`--add`, `--unblockapp` and `--getappblocked`, each with the one path
+`.lab/bin/osapi-mcp` of this checkout. It does not allow a change to the global
+state of the firewall. When you move the checkout, run it again. After the
+admit, `just mcp` asks the hub to connect to the server. When no answer comes,
+it tells why. The run does not fail, because loopback works without the admit.
 
 `known-failures.yaml` names each known failure of the integration suite, with
 its issue, for the `int_summary` tool. The

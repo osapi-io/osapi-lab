@@ -1,9 +1,10 @@
 ---
-# The sudoers file that lets this machine's user admit a program under the
-# home directory through the macOS firewall, with no password. It allows only
-# --add, --unblockapp and --getappblocked, each with one path under HOME.
+# The sudoers file that lets this machine's user admit each program of
+# firewall_sudoers_apps through the macOS firewall, with no password. It
+# allows only --add, --unblockapp and --getappblocked, each with one of those
+# literal paths.
 firewall_sudoers_path: /etc/sudoers.d/osapi-lab-firewall
-# The user that the rule names, and the home directory that the path must be
-# under. Both are of the person that runs the recipe.
+# The user that the rule names: the person that runs the recipe.
 firewall_sudoers_user: "{{ lookup('ansible.builtin.env', 'USER') }}"
-firewall_sudoers_home: "{{ lookup('ansible.builtin.env', 'HOME') }}"
+# The absolute, real paths of the programs that the user may admit. Required.
+firewall_sudoers_apps: []

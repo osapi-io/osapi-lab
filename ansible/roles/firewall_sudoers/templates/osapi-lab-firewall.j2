@@ -1,2 +1,6 @@
 # {{ firewall_sudoers_path }}: lets just mcp admit its own builds. osapi-lab owns this file.
-{{ firewall_sudoers_user }} ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw ^--(add|unblockapp|getappblocked) {{ firewall_sudoers_home }}(/\.?[A-Za-z0-9_-][A-Za-z0-9._-]*)+$
+{% for app in firewall_sudoers_apps %}
+{% for option in ['--add', '--unblockapp', '--getappblocked'] %}
+{{ firewall_sudoers_user }} ALL=(root) NOPASSWD: /usr/libexec/ApplicationFirewall/socketfilterfw {{ option }} {{ app }}
+{% endfor %}
+{% endfor %}
