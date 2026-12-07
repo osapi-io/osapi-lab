@@ -148,23 +148,73 @@ int *vms:
     # which sends each request of the CLI through its typed method for the
     # operation, as osapi's go-int workflow does.
     clients="${LAB_INT_CLIENTS:-cli sdk}"
-    failed=()
-    for vm in $vms; do
+    # Build osapi and the suite one time before the VMs start. Each run then
+    # finds both in the build cache, and a build error shows one time.
+    echo "== build"
+    if ! (cd "$osapi" && mise exec -- go build -o /dev/null . &&
+        mise exec -- go test -tags integration -c -o /dev/null ./test/integration) > .lab/int/build.log 2>&1; then
+        echo "   FAIL  .lab/int/build.log"
+        tail -20 .lab/int/build.log
+        exit 1
+    fi
+    # The VMs run at the same time. The clients of one VM run in sequence,
+    # because they write the same host. Each run writes its result next to
+    # its log.
+    chain() {
+        local vm=$1 client log
         for client in $clients; do
             log=".lab/int/$vm-$client.log"
-            echo "== $vm ($client)"
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/cli.yaml \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
                 GOFLAGS=-timeout=20m mise exec -- just go-unit-int) > "$log" 2>&1; then
-                echo "   ok    $log"
+                echo ok > "${log%.log}.result"
             else
-                echo "   FAIL  $log"
-                grep -E '^\s+--- FAIL' "$log" | head -10
+                echo fail > "${log%.log}.result"
+            fi
+        done
+    }
+    # A background job ignores SIGINT, and go test keeps a signal that it
+    # starts with ignored. Thus an interrupt stops each run with SIGTERM. It
+    # lists the whole tree of each chain before it sends a signal: a process
+    # whose parent stops goes to init, and pgrep -P cannot find it then.
+    tree() {
+        local kid
+        echo "$1"
+        for kid in $(pgrep -P "$1"); do tree "$kid"; done
+    }
+    stop() {
+        local pid ids all=()
+        for pid in "${pids[@]}"; do
+            read -ra ids <<< "$(tree "$pid" | tr '\n' ' ')"
+            all+=("${ids[@]}")
+        done
+        kill -TERM "${all[@]}" 2>/dev/null
+        exit 130
+    }
+    pids=()
+    trap stop INT TERM
+    for vm in $vms; do
+        for client in $clients; do rm -f ".lab/int/$vm-$client.result"; done
+        chain "$vm" &
+        pids+=($!)
+        echo "== $vm started: .lab/int/$vm-<client>.log"
+    done
+    wait
+    failed=()
+    for vm in $vms; do
+        for client in $clients; do
+            log=".lab/int/$vm-$client.log"
+            if [ "$(cat "${log%.log}.result" 2>/dev/null)" = ok ]; then
+                echo "   ok    $vm ($client)  $log"
+            else
+                echo "   FAIL  $vm ($client)  $log"
+                grep -E '^\s+--- FAIL' "$log" 2>/dev/null | head -10
                 failed+=("$vm/$client")
             fi
         done
     done
+    echo "took $((SECONDS / 60))m$((SECONDS % 60))s"
     if [ ${#failed[@]} -gt 0 ]; then
         echo "failed: ${failed[*]}"
         exit 1
