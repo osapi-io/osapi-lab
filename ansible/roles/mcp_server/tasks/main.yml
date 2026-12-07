@@ -30,8 +30,8 @@
   changed_when: "'changed' in mcp_server_install.stdout"
 
 # The sudoers file of `just firewall-sudoers` lets this run admit the build
-# with no password. The firewall reports a new unsigned build as permitted, so
-# each new build is admitted. Loopback works without the admit, so a refusal
+# with no password. The firewall reports an unsigned build that it never
+# admitted as permitted, so each run admits it (osapi-io/osapi-lab#142). Loopback works without the admit, so a refusal
 # does not fail the role.
 - name: Admit the server through the firewall
   ansible.builtin.include_role:
@@ -39,7 +39,7 @@
   vars:
     firewall_app: "{{ mcp_server_bin }}"
     firewall_allow_incoming: false
-    firewall_admit_always: "{{ mcp_server_install is changed }}"
+    firewall_admit_always: true
     firewall_required: false
 
 - name: Run the server under launchd
@@ -125,7 +125,4 @@
       - >-
         {{ 'sudo refused the admit of the firewall (' ~ firewall_refusal ~ '). Run just firewall-sudoers one time, then just mcp again.'
            if not (firewall_admitted | bool)
-           else 'The firewall reports the server as permitted, so the role did not admit it again. '
-                ~ 'A peer still cannot reach it: check the firewall and Tailscale.'
-           if firewall_admit is skipped
-           else 'The firewall admitted the server, and a peer still cannot reach it: check Tailscale.' }}
+           else 'The firewall admitted the server, and a peer still cannot reach it: check block-all of the firewall and Tailscale.' }}

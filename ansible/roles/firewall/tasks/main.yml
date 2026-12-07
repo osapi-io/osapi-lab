@@ -47,7 +47,14 @@
       sudo -n /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp {{ firewall_app | quote }}
     executable: /bin/bash
   register: firewall_admit
-  changed_when: firewall_admit.rc == 0
+  # An admit of a program that the firewall reports as permitted changes
+  # nothing that the role can see, so a run with firewall_admit_always stays
+  # unchanged.
+  changed_when: >-
+    firewall_admit.rc == 0
+    and (firewall_blocked.rc != 0
+         or 'is blocked' in firewall_blocked.stdout
+         or 'not part of' in firewall_blocked.stdout)
   failed_when: firewall_required | bool and firewall_admit.rc != 0
 
 - name: Record whether the admit ran

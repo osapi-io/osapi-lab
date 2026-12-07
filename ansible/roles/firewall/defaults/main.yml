@@ -12,8 +12,9 @@ firewall_app: ""
 # allow: a play on this machine sets it false.
 firewall_allow_incoming: true
 # Admit firewall_app even when the firewall reports it as permitted. The
-# firewall reports a new build of an unsigned program that it did not admit as
-# permitted, so a play that just built the program sets it.
+# firewall reports an unsigned program that it never admitted as permitted, so
+# a play that cannot trust the report sets it. The admit then counts as a
+# change only when the report said blocked.
 firewall_admit_always: false
 # Fail when sudo refuses. A play where the admit is optional sets it false:
 # then firewall_admitted tells whether the admit ran.
