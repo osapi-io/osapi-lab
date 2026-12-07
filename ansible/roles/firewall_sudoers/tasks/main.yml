@@ -3,16 +3,20 @@
 # `just firewall-sudoers`, which asks for the sudo password: it is a change to
 # the security settings of this machine.
 
-# A home directory or a user with a character that the regex of the rule
-# reads, such as "." or "+", would widen the rule.
-- name: Check the user and the home directory
+# sudoers reads ",", ":", "=", "\\", "*", a space and more in a path, and each
+# of them would change the rule. A path also names one real file: no "." or
+# ".." part.
+- name: Check the user and the paths
   ansible.builtin.assert:
     that:
       - firewall_sudoers_user is regex('^[A-Za-z0-9_][A-Za-z0-9_-]*$')
-      - firewall_sudoers_home is regex('^(/[A-Za-z0-9_-]+)+$')
+      - firewall_sudoers_apps | length > 0
+      - firewall_sudoers_apps | reject('regex', '^(/[A-Za-z0-9._-]+)+$') | list | length == 0
+      - firewall_sudoers_apps | select('regex', '/\\.\\.?(/|$)') | list | length == 0
     fail_msg: >-
-      The user and the home directory must have only letters, digits, "_" and
-      "-", so that the rule allows no more than its paths.
+      The user must have only letters, digits, "_" and "-". Each path must be
+      absolute, with only letters, digits, ".", "_" and "-" in its parts, and
+      no "." or ".." part.
     quiet: true
 
 # visudo checks the file before it replaces the old one, so a bad file never

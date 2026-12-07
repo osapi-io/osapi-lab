@@ -125,4 +125,7 @@
       - >-
         {{ 'sudo refused the admit of the firewall (' ~ firewall_refusal ~ '). Run just firewall-sudoers one time, then just mcp again.'
            if not (firewall_admitted | bool)
-           else 'The firewall admitted the server.' }}
+           else 'The firewall reports the server as permitted, so the role did not admit it again. '
+                ~ 'A peer still cannot reach it: check the firewall and Tailscale.'
+           if firewall_admit is skipped
+           else 'The firewall admitted the server, and a peer still cannot reach it: check Tailscale.' }}

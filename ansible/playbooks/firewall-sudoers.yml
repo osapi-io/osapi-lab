@@ -7,4 +7,8 @@
   connection: local
   gather_facts: false
   roles:
-    - firewall_sudoers
+    - role: firewall_sudoers
+      vars:
+        # The same real path that the mcp_server role admits.
+        firewall_sudoers_apps:
+          - "{{ lab_state | realpath }}/bin/osapi-mcp"
