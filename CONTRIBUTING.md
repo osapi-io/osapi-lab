@@ -27,7 +27,7 @@ Install the tools with [mise]:
 mise install
 ```
 
-- **[Go].** It builds the MCP server of the lab, and runs its tests.
+- **[Go].** `just mcp` installs [osapi-mcp] with `go install`.
 - **[uv].** A Python package runner. `just md-fmt` uses it to run [mdformat].
   The Ansible recipes use it to install Ansible into `ansible/.venv`, at the
   versions that `ansible/uv.lock` pins. Git ignores `ansible/.venv`.
@@ -48,31 +48,6 @@ one.
 This repository works with any coding agent that reads `AGENTS.md`. `CLAUDE.md`
 only points to `AGENTS.md`. Prepare your agent as its documentation tells you.
 This repository does not need a plugin or an extension.
-
-## Setup
-
-Download the shared justfiles and install the dependencies:
-
-```bash
-just fetch
-just deps
-```
-
-## Project structure
-
-- **`main.go`**: the MCP server of the lab, its flags and its listeners.
-- **`internal/`**: the packages of the server.
-  - `server`: the MCP tools, the identity of each caller, and the audit of each
-    call.
-  - `lab`: reads the lab from the checkout, the hub and the VMs.
-  - `github`: reads a pull request through `gh api`.
-  - `tailnet`, `localpeer` and `caller`: who sent a request.
-  - `audit`, `command` and `pattern`: the audit log, the commands that the tools
-    run, and the regular expressions.
-- **`ansible/`**: the roles and playbooks of the lab.
-- **`packer/`**: the templates of the images of the VMs.
-- **`known-failures.yaml`**: the known failures of osapi's integration suite,
-  each with its issue.
 
 ## Run the lab
 
@@ -126,6 +101,7 @@ it.
 | Run osapi's integration suite on each agent     | `just int`, `just int ubuntu-1` | the agents   |
 | Run this machine as an agent too                | `just agent`                    | this machine |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`     | this machine |
+| Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`         | this machine |
 | Remove the lab from the hub                     | `just teardown`                 | the hub      |
 
 Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
@@ -146,11 +122,11 @@ with no arguments lists all the recipes, not only these.
 
 ### Drive the lab from an agent
 
-`just mcp` builds the MCP server of the lab, admits it through the macOS
-firewall, and runs it under launchd on this machine. It listens on port 8765 on
-the tailnet addresses of this machine and on `127.0.0.1`. An agent on this
-machine connects over loopback, because Tailscale does not deliver a connection
-from a machine to its own tailnet address:
+`just mcp` installs [osapi-mcp] at `mcp_version` of `ansible/group_vars/all.yml`
+into `.lab/bin`, and runs it under launchd on this machine. It listens on port
+8765 on the tailnet addresses of this machine and on `127.0.0.1`. An agent on
+this machine connects over loopback, because Tailscale does not deliver a
+connection from a machine to its own tailnet address:
 
 ```bash
 claude mcp add --transport http osapi-lab http://127.0.0.1:8765/mcp
@@ -162,13 +138,26 @@ An agent on a different machine of the tailnet connects to the tailnet name:
 claude mcp add --transport http osapi-lab http://<this-machine>.<tailnet>.ts.net:8765/mcp
 ```
 
-Each call of a tool writes one line to `.lab/mcp/audit.log`, with its caller.
-For a tailnet peer, the caller is the identity that Tailscale names. For a
-loopback peer, it is the local user, the process ID and the command of the
-process that holds the connection. `known-failures.yaml` names each known
-failure of the integration suite, with its issue. The
-[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-mcp-server)
-lists the tools.
+The macOS firewall holds each connection from a peer to a binary that it did not
+admit. `just mcp` admits each new build with `sudo -n socketfilterfw`. Before
+the first `just mcp`, run this one time. It asks for your sudo password:
+
+```bash
+just firewall-sudoers
+```
+
+It writes `/etc/sudoers.d/osapi-lab-firewall`, and `visudo` checks the file
+first. The rule lets your user run `socketfilterfw` with no password only for
+`--add`, `--unblockapp` and `--getappblocked`, each with one path under your
+home directory. It does not allow a change to the global state of the firewall.
+After the admit, `just mcp` asks the hub to connect to the server. When no
+answer comes, it tells why. The run does not fail, because loopback works
+without the admit.
+
+`known-failures.yaml` names each known failure of the integration suite, with
+its issue, for the `int_summary` tool. The
+[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-mcp/server.md)
+tells what each tool reads.
 
 ### Change one part of the lab
 
@@ -275,12 +264,12 @@ disk of a Tart VM, and boots it one time with the seed. The seed makes the
 new base, and the images that use it bake again.
 
 **Put behavior in a role. A playbook only lists roles.** A role is the unit that
-you use again. The general roles are `packer`, `tart_vm`, `tart_base`, `launchd`
-and `firewall`. They know nothing about osapi. They get their inputs as
-variables. Each role declares these variables with defaults in its
-`defaults/main.yml`. The osapi roles (`build`, `secrets`, `hub`, `lab_vm`,
-`client`) use the general roles. Make a new role a general role, unless it must
-know about osapi.
+you use again. The general roles are `packer`, `tart_vm`, `tart_base`,
+`launchd`, `firewall` and `firewall_sudoers`. They know nothing about osapi.
+They get their inputs as variables. Each role declares these variables with
+defaults in its `defaults/main.yml`. The osapi roles (`build`, `secrets`, `hub`,
+`lab_vm`, `client`) use the general roles. Make a new role a general role,
+unless it must know about osapi.
 
 **Make each role safe to run two times.** A task reports `changed` only when it
 changed something. Thus the second run of a playbook reports `changed=0`.
@@ -293,8 +282,6 @@ If a person must give a value for a new setting, put the setting in
 
 `just test` runs all the checks:
 
-- the Go checks of the MCP server: `go mod tidy`, the names of the test files,
-  the format, the lint, dead code, and the unit tests at 100% coverage
 - the format of the markdown and the justfiles
 - the `production` profile of ansible-lint, which parses every playbook
 - the format of the Packer templates
@@ -306,7 +293,6 @@ and no VMs. Thus also run the change on a lab:
 | ------------------ | ------------------------------------------------- |
 | `packer/`          | `just deploy`, which bakes again                  |
 | a role or playbook | `just deploy` with the target that uses it, twice |
-| the MCP server     | `just mcp`, then call each tool that you changed  |
 
 The second run of a playbook must report `changed=0`. Then make sure that the
 lab is in good condition. [Read `just list`](#read-just-list) tells how.
@@ -315,32 +301,6 @@ changes nothing. In the pull request, tell what you ran.
 
 Do not commit a file under `.lab/` or `ansible/inventory.yml`. They hold secrets
 and machine names. Git ignores them.
-
-## Code style
-
-[gofumpt] formats the Go code. [golangci-lint] examines the Go code for
-problems. CI makes sure that both pass.
-
-```bash
-just go-fmt-check   # Check formatting
-just go-fmt         # Auto-fix formatting
-just go-vet         # Run linter
-just go-dead-check  # Fail on functions that nothing reaches
-```
-
-`.golangci.yml` lists the linters that run. Read the list there. A copy of the
-list in a page becomes incorrect when the configuration changes. Formatting does
-not apply to generated files (`*.gen.go`, `*.pb.go`).
-
-Do not write `//nolint:revive`. It hides a problem and does not fix it. Fix the
-name or the code. When a name must be different in an API, give it an explicit
-name, such as a struct tag.
-
-Do not write an em dash, in a page or in a Go comment. The generated docs come
-from the comments, so a comment is a page too.
-
-`go-dead-check` runs `deadcode`. It fails on each function that no `main` and no
-test reaches, which no linter finds. Remove the function, or call it.
 
 ### Documentation
 
@@ -355,215 +315,6 @@ just md-fmt         # Auto-fix formatting
 Write each page in Simplified Technical English, as
 [the osapi-io constitution](https://github.com/osapi-io/specs/blob/main/CONSTITUTION.md)
 requires.
-
-## Code standards
-
-### Function signatures
-
-If a function has parameters, write its signature on more than one line. Put
-each parameter on its own line. Put the last `)` and the return types on their
-own line:
-
-```go
-func FunctionName(
-    param1 type1,
-    param2 type2,
-) (returnType, error) {
-}
-```
-
-A test entry point, such as `func TestServerPublicTestSuite(t *testing.T)`, is
-the one exception. Write it on one line, as `go test` shows it. Each other
-function with parameters has the signature on more than one line.
-
-Write a function that has no parameters on one line:
-
-```go
-func Name() string {
-}
-```
-
-Then a new parameter shows as one added line in a diff, not as a changed
-signature.
-
-### File names
-
-Give a file the name of what it holds. Do not use `helpers.go`, `utils.go` or
-names of that type. They tell where code is, not what it is. They also collect
-code that has no other place.
-
-`types.go` holds only type declarations: structs, interfaces, constants and
-aliases. Put a function in a file that has the name of what the function does.
-
-A test file has the name of the production file that it tests: `foo.go` has
-`foo_public_test.go` and `foo_test.go`. `export_test.go` is the exception. If a
-test file becomes too large to read, split the production file first. Then each
-test file keeps its production file. `just go-test-name-check` fails a test file
-that has no production file of the same name in its directory.
-
-### Go patterns
-
-- Do not call `panic` in code that is not a test. Return an error, also for a
-  registration error or a programming error. `main` reports the error and exits
-  with a code that is not zero. A `recover` that stops a panic from a dependency
-  is permitted. The `forbidigo` linter fails a `panic` outside a test.
-- Read and write files through [avfs], so that a test can use a file system in
-  memory. This applies to tools that run at build time too: generators,
-  scaffolders and the tools that write docs.
-- Use NATS through [nats-client](https://github.com/osapi-io/nats-client). A
-  package may import `nats.go` or `jetstream` for their types. A call that
-  connects, creates a stream, a KV bucket or an object store, publishes or
-  subscribes goes through nats-client. nats-client itself is the exception.
-- Wrap errors with `fmt.Errorf("context: %w", err)`. Then the chain names each
-  layer. `errors.Is` and `errors.As` can examine the chain.
-- Return early. Do not put the successful path inside conditions.
-- Give an unused parameter the name `_`.
-- Put imports in three groups, with a blank line between them: the standard
-  library, third-party packages, then local packages. The gci formatter of the
-  lint checks the groups and their order.
-- A package holds one kind of thing, and its name tells what. Do not make a
-  package named `util`, `common`, `helpers` or `shared`.
-- The name of a package is the last part of its path. An exported name does not
-  repeat it inside a longer name: `atomicfile.Write`, not
-  `atomicfile.WriteFileAtomic`. The main type can have the name of the package,
-  as `time.Time` does.
-- A caller does not need an alias. If two packages that a file imports have the
-  same name, rename one of them. Mock packages are the exception. Each is named
-  `mocks`, so a test that uses two of them gives one an alias. A clash with a
-  package outside the module, or between two names that are both correct, also
-  takes an alias.
-- A directory can group packages that belong together. Do not put many packages
-  under one package.
-  [A Go package is one thing](https://github.com/osapi-io/specs/blob/main/CONSTITUTION.md#a-go-package-is-one-thing)
-  tells why.
-- A read of a store gives "not found" only when the store says that the item is
-  absent. Return each other error of the read. If you do not, an outage looks
-  like a missing item: a 404, a short list, or a delete that reports success.
-- Give the ctx of the caller to each call that can block, such as a request, a
-  read of a store or a command. Do not call `context.Background()` in a function
-  that has a ctx. Then a stop or a timeout cancels the call. For work that must
-  continue after the caller stops, use `context.WithoutCancel(ctx)`, and write a
-  comment that tells why.
-- A change of more than one file can stop after each write, for example when the
-  process stops or the disk is full. Put the writes in an order where each state
-  between two writes is valid. If no order is valid, write a record first, and
-  let the next run read the record and complete the change.
-
-### Test doubles
-
-For an interface that this organization defines, generate the double with
-`mockgen` and commit it. Do not write a struct by hand for it.
-
-A generated mock is in a `mocks` package next to the code that it mocks. A
-`generate.go` file in that package holds the directive:
-
-```go
-package mocks
-
-//go:generate go tool go.uber.org/mock/mockgen -source=../types.go -destination=types.gen.go -package=mocks
-```
-
-The tool dependencies of the module supply the generator. Thus each checkout
-runs the version that `go.mod` records. The names of the generated files end in
-`.gen.go`. Commit these files. Do not put mocks in `gen/`. That name is for API
-code generation.
-
-If the interface is **unexported**, a sibling package cannot hold the mock. The
-mock must import the package to name the types of the interface. The tests of
-the package must import the mock. Thus generate the mock into the package. Give
-the mock a destination that only tests use. Then the mock library is not a
-dependency of code that imports the package:
-
-```go
-// generate.go, in the package that declares the interface
-package thispackage
-
-//go:generate go tool go.uber.org/mock/mockgen -source=thing.go -destination=thing.gen_test.go -package=thispackage
-```
-
-In both cases, the directives are in a `generate.go` that holds no code. The
-name of the generated file has `.gen`, so a reader knows not to edit it.
-
-If many tests set the same expectations, write a constructor that returns a
-configured mock. Do not write a type by hand for it. The generated mock is still
-the type that satisfies the interface.
-
-Write these three doubles by hand, because a generated one gives no advantage:
-
-- A double for a standard library interface: `net.Conn`, `fs.File`, `io.Writer`,
-  `slog.Handler`. These interfaces do not change when our code changes.
-- A double that has a real implementation of the behavior under test, for
-  example signatures from a key pair that the test generates.
-- A recorder for a dependency that a goroutine calls, if the test cannot wait
-  for that goroutine. A generated mock counts the calls at a time that the test
-  cannot control. Write that reason where you define the recorder.
-
-### File headers
-
-Start each `.go` file with the MIT license header. Copy the words of the header
-from a Go file in the repository, but not its year. In a file with a build tag,
-put `//go:build` on line 1, then a blank line, then the header.
-
-The year in the header of a file is the year that somebody created the file. A
-new file gets the current year. Do not change the year after that, also when you
-move or change the file. Do not copy the year from a different file or from
-`LICENSE`. The files of a repository have different years.
-
-`LICENSE` has the years of the project: the year of the first commit, a hyphen,
-and the current year, such as `2025-2026`. When the two years are the same, it
-has one year. Change the second year in the first change of each new year.
-
-## Tests
-
-```bash
-just test           # Run all tests (lint + unit + coverage + markdown format)
-just go-unit       # Run unit tests only
-just go-unit-cov   # Generate coverage report
-go test -run TestName -v ./...  # Run a single test
-```
-
-The coverage target is 100%. `just test` fails when the total coverage is less
-than the target. Thus a change that adds code without tests fails on your
-machine and in CI:
-
-```bash
-just go-unit-cov-check   # Report coverage and fail below the target
-```
-
-`.github/codecov.yml` and the shared `go` justfile module both declare the
-target. Change the two together. Put the Codecov settings only in
-`.github/codecov.yml`. A `codecov.yml` at the root replaces it, and nothing
-fails. The `threshold` of `.github/codecov.yml` absorbs the rounding of Codecov
-only. `just go-unit-cov-check` is the exact gate at the target.
-
-`.coverignore` leaves out only code that no test is for, such as the generated
-mocks and the examples. Do not add a file to it to make the total reach the
-target. Write a test.
-
-### Test file conventions
-
-- Public tests: `*_public_test.go`, in package `<name>_test`. They test the
-  exported API. Write this type of test first.
-- Internal tests: `*_test.go`, in package `<name>`. Use them only for what the
-  exported API cannot reach.
-- A test in package `<name>_test` has a name that ends in `_public_test.go`. A
-  `*_test.go` file is always an internal test.
-- Suite names: `*_public_test.go` has `{Name}PublicTestSuite`, and `*_test.go`
-  has `{Name}TestSuite`.
-- Use `testify/suite` with table-driven cases.
-- Do not write a custom assertion message. Write `s.Equal(want, got)`, not
-  `s.Equal(want, got, "expected equal")`. The name of the row tells what failed.
-- Each row can fail, and it tests what its name says. A row whose check passes
-  for any result, or that keeps a defect as the expected result, is not a test.
-- Use example values in a test, a sample, a comment and a page: `example.com`,
-  `192.0.2.0/24`, `2001:db8::/32`, and users such as `alice`. Do not copy a
-  value from a real host, such as its hostname, its address, its users or the
-  names of its applications. The repository is public.
-- Write one suite method for each function under test. Success, errors and edge
-  cases are rows in one table, not different methods.
-- `export_test.go` gives external tests access to unexported symbols, through an
-  alias or a setter. Do not use an alias to test again what the test of the
-  caller already reaches. Use it for a helper that has its own contract.
 
 ## Before you commit
 
@@ -636,16 +387,14 @@ vote or comment on issues, or help answer questions.
 
 Open a [Discussion] on GitHub.
 
-[avfs]: https://github.com/avfs/avfs
 [conventional commits]: https://www.conventionalcommits.org
 [direnv]: https://direnv.net
 [discussion]: https://github.com/osapi-io/osapi-lab/discussions
 [go]: https://go.dev
-[gofumpt]: https://github.com/mvdan/gofumpt
-[golangci-lint]: https://golangci-lint.run
 [just]: https://just.systems
 [mdformat]: https://pypi.org/project/mdformat/
 [mise]: https://mise.jdx.dev
 [nats cli]: https://github.com/nats-io/natscli
+[osapi-mcp]: https://github.com/osapi-io/osapi-mcp
 [packer]: https://developer.hashicorp.com/packer
 [uv]: https://docs.astral.sh/uv/

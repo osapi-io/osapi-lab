@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.3"
+go = "1.27.3"  # go install of osapi-mcp, for just mcp
 just = "1.59.0"
 packer = "1.16.2"
 uv = "0.12.5"

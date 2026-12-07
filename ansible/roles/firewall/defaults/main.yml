@@ -1,10 +1,20 @@
 ---
 # Admits one program through the macOS application firewall, leaving the
-# firewall on. Reading its state needs no sudo; a change does, so a run that
-# finds the program already admitted never asks.
+# firewall on. The role reads and admits with `sudo -n`: it needs sudo with no
+# password for socketfilterfw, as the hub has and as `just firewall-sudoers`
+# gives this machine. It never asks for a password.
 
 # Absolute path of the program to admit. Required.
 firewall_app: ""
 # "Block all incoming connections" overrides every per-app allow, so it has to
-# be off for firewall_app to receive anything.
+# be off for firewall_app to receive anything. Turning it off changes the
+# global state of the firewall, which the sudoers file of this machine does not
+# allow: a play on this machine sets it false.
 firewall_allow_incoming: true
+# Admit firewall_app even when the firewall reports it as permitted. The
+# firewall reports a new build of an unsigned program that it did not admit as
+# permitted, so a play that just built the program sets it.
+firewall_admit_always: false
+# Fail when sudo refuses. A play where the admit is optional sets it false:
+# then firewall_admitted tells whether the admit ran.
+firewall_required: true

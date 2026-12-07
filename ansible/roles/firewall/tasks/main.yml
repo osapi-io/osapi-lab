@@ -11,11 +11,19 @@
   check_mode: false
 
 # The firewall knows an unsigned program by its signature, so a rebuilt binary
-# at the same path reads as blocked again.
+# at the same path reads as blocked again. sudo -n never asks: with no rule
+# for it, the read fails, and the admit below tells why.
 - name: Check whether the firewall blocks {{ firewall_app | basename }}
-  ansible.builtin.command: /usr/libexec/ApplicationFirewall/socketfilterfw --getappblocked {{ firewall_app | quote }}
+  ansible.builtin.command:
+    argv:
+      - sudo
+      - -n
+      - /usr/libexec/ApplicationFirewall/socketfilterfw
+      - --getappblocked
+      - "{{ firewall_app }}"
   register: firewall_blocked
   changed_when: false
+  failed_when: false
   check_mode: false
 
 - name: Turn off block-all
@@ -27,9 +35,22 @@
   changed_when: true
 
 - name: Admit {{ firewall_app | basename }}
-  when: "'is blocked' in firewall_blocked.stdout or 'not part of' in firewall_blocked.stdout"
-  become: true
-  ansible.builtin.shell: |
-    /usr/libexec/ApplicationFirewall/socketfilterfw --add {{ firewall_app | quote }}
-    /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp {{ firewall_app | quote }}
-  changed_when: true
+  when: >-
+    firewall_admit_always | bool
+    or firewall_blocked.rc != 0
+    or 'is blocked' in firewall_blocked.stdout
+    or 'not part of' in firewall_blocked.stdout
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      sudo -n /usr/libexec/ApplicationFirewall/socketfilterfw --add {{ firewall_app | quote }}
+      sudo -n /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp {{ firewall_app | quote }}
+    executable: /bin/bash
+  register: firewall_admit
+  changed_when: firewall_admit.rc == 0
+  failed_when: firewall_required | bool and firewall_admit.rc != 0
+
+- name: Record whether the admit ran
+  ansible.builtin.set_fact:
+    firewall_admitted: "{{ firewall_admit is skipped or firewall_admit.rc == 0 }}"
+    firewall_refusal: "{{ '' if firewall_admit is skipped else firewall_admit.stderr | default('') | trim }}"

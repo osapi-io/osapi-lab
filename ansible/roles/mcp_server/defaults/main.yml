@@ -1,16 +1,26 @@
 ---
-# The MCP server of the lab (osapi-lab#127), on the machine that runs `just`:
-# the server reads .lab and runs ssh, gh and the osapi client beside the
-# checkout, as the recipes do.
+# The MCP server of the lab, osapi-mcp (osapi-io/osapi-mcp), on the machine
+# that runs `just`: the server reads .lab and runs ssh, gh and the osapi
+# client beside the checkout, as the recipes do.
 
-# The port on each tailnet address of this machine. The server binds no other
-# address.
+# The version of osapi-mcp that `go install` installs: a tag, or the
+# pseudo-version of a commit of main.
+mcp_server_version: "{{ mcp_version }}"
+# The port on loopback and on each tailnet address of this machine. The server
+# binds no other address.
 mcp_server_port: 8765
-# The server binary, built from the Go module at the root of the checkout.
-mcp_server_bin: "{{ lab_state }}/bin/osapi-lab-mcp"
+# The server binary. go install writes it here, by its name.
+mcp_server_bin: "{{ lab_state }}/bin/osapi-mcp"
 # The log of the server: what it listens on, and each refused request. Each
 # call of a tool goes to the audit log, .lab/mcp/audit.log.
 mcp_server_log: "{{ lab_state }}/mcp/server.log"
 # The programs of the tools: ssh in /usr/bin, gh in Homebrew. launchd starts an
 # agent with only the system PATH.
 mcp_server_path: "{{ lookup('ansible.builtin.env', 'PATH') }}"
+# How long the hub waits for an answer from the server, in seconds.
+mcp_server_reach_timeout: 5
+# How many times the hub tries the server, one second apart, while a
+# restarted server starts to listen.
+mcp_server_reach_tries: 10
+# The host of the hub in .lab/ssh/config, which the client role writes.
+mcp_server_hub_host: lab-hub

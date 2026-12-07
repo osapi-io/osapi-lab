@@ -18,15 +18,6 @@ kind/docs:
       - any-glob-to-any-file: "README.md"
       - any-glob-to-any-file: "docs/**"
 
-kind/deps:
-  - changed-files:
-      - any-glob-to-any-file: "**/go.mod"
-      - any-glob-to-any-file: "**/go.sum"
-
-kind/go:
-  - changed-files:
-      - any-glob-to-any-file: "**/*.go"
-
 kind/just:
   - changed-files:
       - any-glob-to-any-file: "**/justfile"
@@ -50,7 +41,6 @@ kind/toolchain:
   - changed-files:
       - any-glob-to-any-file: ".mise.toml"
       - any-glob-to-any-file: ".github/dependabot.yml"
-      - any-glob-to-any-file: ".golangci.yml"
 
 kind/yaml:
   - changed-files:
