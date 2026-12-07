@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/avfs/avfs v0.35.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/mock v0.6.0
 	gopkg.in/yaml.v3 v3.0.1
