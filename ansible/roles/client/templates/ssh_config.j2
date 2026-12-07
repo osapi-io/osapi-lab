@@ -21,6 +21,11 @@ Host {{ vm }}
   HostName {{ hostvars[vm].ansible_host }}
   User {{ lab_vm_user }}
   IdentityFile {{ lab_ssh_key }}
+  # Offer only the lab's key: the keys of an agent come first otherwise, and
+  # the VM stops at its MaxAuthTries. A script never waits on a password
+  # prompt; a shell of `just ssh` still opens with the key.
+  IdentitiesOnly yes
+  BatchMode yes
   ProxyJump {{ (hub.ansible_user ~ '@') if hub.ansible_user is defined else '' }}{{ lab_hub_addr }}
   # Recloned VMs get new host keys, so the check is off for the VM only. The
   # jump to the hub reads ~/.ssh/known_hosts and checks the hub's key.
