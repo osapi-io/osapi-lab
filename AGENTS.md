@@ -44,6 +44,11 @@ When the MCP server of the lab runs, use its tools in place of recipes and text
 output: `lab_status`, `int_summary`, `denials` and `pr_status`. CONTRIBUTING
 tells how to connect.
 
+When a workflow of the lab is slow, or when you run commands because no tool
+does the work, record it with the `feedback` tool. Give the workflow, what you
+ran in its place, the tool that you wish existed, and what it cost. The owner
+reads the notes with `feedback_list` to decide the next tools.
+
 ## The lab is real machines
 
 Start with a recipe that CONTRIBUTING marks as one that changes nothing. If a

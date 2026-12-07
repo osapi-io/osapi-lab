@@ -69,6 +69,7 @@ just deps
   - `tailnet`, `localpeer` and `caller`: who sent a request.
   - `audit`, `command` and `pattern`: the audit log, the commands that the tools
     run, and the regular expressions.
+  - `feedback`: the notes of the `feedback` tool, in `.lab/mcp/feedback.log`.
 - **`ansible/`**: the roles and playbooks of the lab.
 - **`packer/`**: the templates of the images of the VMs.
 - **`known-failures.yaml`**: the known failures of osapi's integration suite,
