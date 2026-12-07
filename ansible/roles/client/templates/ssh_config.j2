@@ -1,10 +1,19 @@
 # {{ ansible_managed }}
-# The lab's VMs, each reached through the hub. Use: ssh -F .lab/ssh/config <vm>
+# The hub, and the lab's VMs, each reached through the hub. Use:
+# ssh -F .lab/ssh/config <vm>
 
 # -F replaces ~/.ssh/config, for this ssh and the jump through the hub, so it is
 # included: the hub may be an alias defined there.
 Include ~/.ssh/config
 {% set hub = hostvars[lab_hub] %}
+
+# The hub itself, for a read of its state, such as the lock that the MCP
+# server reads.
+Host lab-hub
+  HostName {{ hub.ansible_host }}
+{% if hub.ansible_user is defined %}
+  User {{ hub.ansible_user }}
+{% endif %}
 {% for vm in groups['vms'] | sort %}
 
 Host {{ vm }}

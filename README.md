@@ -45,7 +45,9 @@ not need a checkout of this repository.
  ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts   Tart VMs, one agent each
 ```
 
-To run the lab, see [Run the lab](CONTRIBUTING.md#run-the-lab). The
+To run the lab, see [Run the lab](CONTRIBUTING.md#run-the-lab). To give agents
+typed tools for the lab, see
+[Drive the lab from an agent](CONTRIBUTING.md#drive-the-lab-from-an-agent). The
 [design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md)
 tells how the lab works and why it has this design.
 

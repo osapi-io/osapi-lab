@@ -38,6 +38,12 @@ Run Ansible only through `just`. Do not run `ansible-playbook` from the path.
 The recipes run Ansible through `uv`, so the version is the one that
 `ansible/uv.lock` pins.
 
+## The MCP server
+
+When the MCP server of the lab runs, use its tools in place of recipes and text
+output: `lab_status`, `int_summary`, `denials` and `pr_status`. CONTRIBUTING
+tells how to connect.
+
 ## The lab is real machines
 
 Start with a recipe that CONTRIBUTING marks as one that changes nothing. If a
