@@ -1,6 +1,7 @@
 ---
-# Builds the MCP server of the lab, admits it through the macOS firewall, and
-# runs it under launchd on this machine. It restarts when its binary changed.
+# Installs osapi-mcp at mcp_server_version, runs it under launchd on this
+# machine, and checks that a peer of the tailnet reaches it. It restarts the
+# server when its binary changed.
 
 - name: Make the directory of the server
   ansible.builtin.file:
@@ -8,33 +9,25 @@
     state: directory
     mode: "0700"
 
-# go build writes beside the target and renames it, so the running server keeps
-# its own inode. The build is the same for the same source, so the checksum
-# tells whether the binary changed.
-- name: Build the server
+# go install builds one version the same way each time with one toolchain, so
+# the checksum tells whether the binary changed.
+- name: Install osapi-mcp {{ mcp_server_version }}
   ansible.builtin.shell:
     cmd: |
       set -euo pipefail
       mise trust -q .
       before=$(shasum -a 256 {{ mcp_server_bin | quote }} 2>/dev/null | cut -c1-64 || true)
-      mise exec -- go build -trimpath -o {{ (mcp_server_bin ~ '.new') | quote }} .
-      mv -f {{ (mcp_server_bin ~ '.new') | quote }} {{ mcp_server_bin | quote }}
+      # mise sets GOBIN to its own bin, so GOBIN is set inside mise exec.
+      mise exec -- env GOBIN={{ (mcp_server_bin | dirname) | quote }} \
+        go install -trimpath github.com/osapi-io/osapi-mcp@{{ mcp_server_version | quote }}
       after=$(shasum -a 256 {{ mcp_server_bin | quote }} | cut -c1-64)
       [ "$before" = "$after" ] || echo changed
     chdir: "{{ lab_root }}"
     executable: /bin/bash
   environment:
     CGO_ENABLED: "0"
-  register: mcp_server_build
-  changed_when: "'changed' in mcp_server_build.stdout"
-
-# A peer reaches the server only when the firewall admits it. The firewall
-# knows an unsigned program by its signature, so each new build needs this.
-- name: Admit the server through the firewall
-  ansible.builtin.include_role:
-    name: firewall
-  vars:
-    firewall_app: "{{ mcp_server_bin }}"
+  register: mcp_server_install
+  changed_when: "'changed' in mcp_server_install.stdout"
 
 - name: Run the server under launchd
   ansible.builtin.include_role:
@@ -43,9 +36,10 @@
     launchd_label: "{{ lab_labels.mcp }}"
     launchd_program_arguments:
       - "{{ mcp_server_bin }}"
-      - -lab-dir
+      - serve
+      - --lab-dir
       - "{{ lab_root }}"
-      - -port
+      - --port
       - "{{ mcp_server_port | string }}"
     launchd_working_directory: "{{ lab_root }}"
     launchd_log: "{{ mcp_server_log }}"
@@ -54,3 +48,64 @@
     launchd_inputs:
       - "{{ mcp_server_bin }}"
     launchd_inputs_record: "{{ lab_state }}/mcp/server.inputs"
+
+# The server logs each address when it starts. The last IPv4 tailnet address
+# is the one that the hub reaches.
+- name: Read the tailnet address of the server
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      for _ in 1 2 3 4 5; do
+        url=$(grep 'osapi-mcp listens' {{ mcp_server_log | quote }} 2>/dev/null \
+          | grep -o 'http://100\.[0-9.]*:[0-9]*/mcp' | tail -n 1 || true)
+        [ -n "$url" ] && { echo "$url"; exit 0; }
+        sleep 1
+      done
+      exit 1
+    executable: /bin/bash
+  register: mcp_server_url
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# The macOS firewall holds each connection to an unsigned binary that it did
+# not admit, and it reports such a binary as permitted. Thus only a real
+# connection from a peer tells. Any HTTP status is an answer. 000, or no
+# output when ssh to the hub fails, is none.
+- name: Reach the server from the hub
+  when: mcp_server_url.rc == 0
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -F
+      - "{{ lab_state }}/ssh/config"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=10
+      - "{{ mcp_server_hub_host }}"
+      - curl -s -o /dev/null -m {{ mcp_server_reach_timeout }} -w '%{http_code}' {{ mcp_server_url.stdout | quote }}
+  register: mcp_server_reach
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# sudo asks for a password on this machine, so a person admits the binary.
+# The admit of the server binary is the owner's decision. The role does not
+# fail: loopback works without it.
+- name: Tell a person how to admit the server through the firewall
+  when: >-
+    mcp_server_url.rc != 0
+    or mcp_server_reach.stdout | default('') is not regex('^[1-5][0-9][0-9]$')
+  ansible.builtin.debug:
+    msg:
+      - >-
+        {{ 'The server logged no tailnet address'
+           if mcp_server_url.rc != 0
+           else 'The hub did not answer: ' ~ (mcp_server_reach.stderr | trim)
+           if mcp_server_reach.rc != 0 and mcp_server_reach.stdout == ''
+           else 'The hub could not reach the server at ' ~ mcp_server_url.stdout }}.
+        Loopback works. If the firewall holds the server, admit it for the
+        peers of the tailnet:
+      - sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add {{ mcp_server_bin }}
+      - sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp {{ mcp_server_bin }}

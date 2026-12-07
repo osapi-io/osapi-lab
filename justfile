@@ -1,9 +1,7 @@
 set allow-duplicate-variables
 
-# Shared recipes are imported flat and prefixed (go-*, md-*, just-*, ansible-*).
+# Shared recipes are imported flat and prefixed (md-*, just-*, ansible-*).
 # import? tolerates the files being absent so `just fetch` works on a fresh clone.
-
-import? '.just/remote/go.just'
 
 import? '.just/remote/md.just'
 
@@ -34,7 +32,7 @@ fetch:
     sha=$(git ls-remote https://github.com/osapi-io/osapi-justfiles refs/heads/main | cut -f1)
     base="https://raw.githubusercontent.com/osapi-io/osapi-justfiles/$sha"
     mkdir -p .just/remote
-    for module in go md just ansible; do
+    for module in md just ansible; do
         curl -sSfL "$base/$module/$module.just" -o ".just/remote/$module.just"
     done
     echo "$sha" > .just/remote/VERSION
@@ -42,27 +40,15 @@ fetch:
 
 # --- Top-level orchestration ---
 
-# Install the Go dependencies of the MCP server
-deps:
-    just go-deps
-
 # Run all checks
 test:
-    just go-test
     just md-fmt-check
     just just-fmt-check
     just ansible-test
     packer fmt -check packer
 
-# Generate the mocks of the MCP server
-generate:
-    just go-generate
-
 # Format and lint before committing
 ready:
-    just generate
-    just go-fmt
-    just go-vet
     just md-fmt
     just just-fmt
     just ansible-fmt
@@ -227,7 +213,7 @@ lab-session name cmd:
     trap 'just unlock {{ quote(name) }}' EXIT
     LAB_SESSION={{ quote(name) }} bash -c {{ quote(cmd) }}
 
-# Build the MCP server of the lab, admit it through the firewall, and run it under launchd on this machine, on its tailnet address
+# Install osapi-mcp and run it under launchd on this machine; print the firewall commands when a peer cannot reach it
 [group('lab')]
 mcp:
     just ansible-run mcp

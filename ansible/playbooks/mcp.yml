@@ -1,5 +1,5 @@
 ---
-# The MCP server of the lab on this machine: `just mcp` builds and runs it,
+# osapi-mcp on this machine: `just mcp` installs and runs it,
 # `just mcp-stop` stops it. It holds no lock: it changes no image and no VM.
 - name: MCP server
   hosts: localhost

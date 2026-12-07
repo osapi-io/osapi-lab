@@ -40,8 +40,10 @@ The recipes run Ansible through `uv`, so the version is the one that
 
 ## The MCP server
 
-When the MCP server of the lab runs, use its tools in place of recipes and text
-output: `lab_status`, `int_summary`, `denials` and `pr_status`. CONTRIBUTING
+When [osapi-mcp](https://github.com/osapi-io/osapi-mcp) runs, use its tools in
+place of recipes and text output: `lab_status`, `int_summary`, `denials` and
+`pr_status`. When a workflow of the lab is slow, or when you run commands
+because no tool does the work, record it with its `feedback` tool. CONTRIBUTING
 tells how to connect.
 
 ## The lab is real machines

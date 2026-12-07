@@ -60,12 +60,15 @@
          and (launchd_inputs_then.stdout | default('') | trim) != launchd_inputs_now.stdout }}
 
 # bootout and bootstrap, not load and unload: the old pair is deprecated and
-# does not reread a changed plist reliably.
+# does not reread a changed plist reliably. A bootstrap just after a bootout
+# can load the job and not run it, also with RunAtLoad (#130). kickstart
+# with no -k starts the job if it does not run, and does nothing if it runs.
 - name: Load {{ launchd_label }}
   when: launchd_written is changed or launchd_loaded.rc != 0
   ansible.builtin.shell: |
     launchctl bootout {{ launchd_domain }} "{{ launchd_plist }}" 2>/dev/null || true
     launchctl bootstrap {{ launchd_domain }} "{{ launchd_plist }}"
+    launchctl kickstart {{ launchd_domain }}/{{ launchd_label }}
   changed_when: true
 
 - name: Restart {{ launchd_label }}
