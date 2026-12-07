@@ -3,14 +3,15 @@
 # ssh -F .lab/ssh/config <vm>
 
 # -F replaces ~/.ssh/config, for this ssh and the jump through the hub, so it is
-# included: the hub may be an alias defined there.
+# included for its defaults. The hub is lab_hub_addr, its name on the tailnet:
+# ssh does not read an alias of ~/.ssh/config again in a HostName.
 Include ~/.ssh/config
 {% set hub = hostvars[lab_hub] %}
 
 # The hub itself, for a read of its state, such as the lock that the MCP
 # server reads.
 Host lab-hub
-  HostName {{ hub.ansible_host }}
+  HostName {{ lab_hub_addr }}
 {% if hub.ansible_user is defined %}
   User {{ hub.ansible_user }}
 {% endif %}
@@ -20,7 +21,7 @@ Host {{ vm }}
   HostName {{ hostvars[vm].ansible_host }}
   User {{ lab_vm_user }}
   IdentityFile {{ lab_ssh_key }}
-  ProxyJump {{ (hub.ansible_user ~ '@') if hub.ansible_user is defined else '' }}{{ hub.ansible_host }}
+  ProxyJump {{ (hub.ansible_user ~ '@') if hub.ansible_user is defined else '' }}{{ lab_hub_addr }}
   # Recloned VMs get new host keys, so the check is off for the VM only. The
   # jump to the hub reads ~/.ssh/known_hosts and checks the hub's key.
   StrictHostKeyChecking no
