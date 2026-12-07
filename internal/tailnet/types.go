@@ -24,37 +24,10 @@ package tailnet
 
 import (
 	"context"
-	"net/netip"
 
 	"tailscale.com/client/tailscale/apitype"
 	"tailscale.com/ipn/ipnstate"
 )
-
-// Caller is the tailnet identity of the peer that sent a request.
-type Caller struct {
-	// Login is the login name of the user that owns the peer, such as
-	// alice@example.com. A tagged peer has no user: Login is then empty.
-	Login string `json:"login,omitempty"`
-	// Node is the name of the peer in the tailnet.
-	Node string `json:"node"`
-	// Tags are the ACL tags of a tagged peer.
-	Tags []string `json:"tags,omitempty"`
-	// Addr is the address and port that the request came from.
-	Addr string `json:"addr"`
-}
-
-// Resolver reads the tailnet: who a peer is, and the addresses of this
-// machine.
-type Resolver interface {
-	// WhoIs returns the caller at remoteAddr, an ip:port. It fails when the
-	// address is not a peer of the tailnet.
-	WhoIs(
-		ctx context.Context,
-		remoteAddr string,
-	) (Caller, error)
-	// Addrs returns the tailnet addresses of this machine.
-	Addrs(ctx context.Context) ([]netip.Addr, error)
-}
 
 // localAPI is the part of the Tailscale local API that Local uses.
 type localAPI interface {

@@ -30,7 +30,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/osapi-io/osapi-lab/internal/audit"
-	"github.com/osapi-io/osapi-lab/internal/tailnet"
+	"github.com/osapi-io/osapi-lab/internal/caller"
 )
 
 type AuditPublicTestSuite struct {
@@ -62,7 +62,7 @@ func (s *AuditPublicTestSuite) TestWrite() {
 			name: "a call that succeeded, as one line",
 			entry: audit.Entry{
 				Time: at,
-				Caller: tailnet.Caller{
+				Caller: caller.Caller{
 					Login: "alice@example.com",
 					Node:  "laptop",
 					Addr:  "100.64.0.2:51000",
@@ -78,7 +78,7 @@ func (s *AuditPublicTestSuite) TestWrite() {
 			name: "a call that failed keeps its error",
 			entry: audit.Entry{
 				Time: at,
-				Caller: tailnet.Caller{
+				Caller: caller.Caller{
 					Node: "runner",
 					Tags: []string{"tag:ci"},
 					Addr: "100.64.0.3:51000",

@@ -101,10 +101,14 @@ func parseDenials(out string) []Denial {
 			continue
 		}
 		if m := serialPattern.FindStringSubmatch(line); m != nil {
-			if seen[m[0]] {
+			// One event can have more than one record, such as an AVC for a
+			// directory and one for a file. The key is the serial and the
+			// text after it, which auditd and the kernel log write the same.
+			key := line[strings.Index(line, m[0]):]
+			if seen[key] {
 				continue
 			}
-			seen[m[0]] = true
+			seen[key] = true
 			// The pattern has only digits here, which always parse.
 			if sec, err := strconv.ParseInt(m[1], 10, 64); err == nil {
 				at := time.Unix(sec, 0).UTC()

@@ -279,6 +279,12 @@ func (s *PRPublicTestSuite) TestPR() {
 			wantErr: `"osapi-io/osapi/../x" is not a repository of osapi-io`,
 		},
 		{
+			name:    "a repository name that is a dot directory",
+			repo:    "osapi-io/..",
+			number:  42,
+			wantErr: `"osapi-io/.." is not a repository of osapi-io`,
+		},
+		{
 			name:    "a number that is not a pull request",
 			repo:    "osapi",
 			wantErr: "0 is not the number of a pull request",

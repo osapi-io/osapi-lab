@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
+	"tailscale.com/client/local"
 )
 
 type LocalTestSuite struct {
@@ -35,5 +36,15 @@ func TestLocalTestSuite(t *testing.T) {
 }
 
 func (s *LocalTestSuite) TestNewLocal() {
-	s.NotNil(NewLocal().api)
+	tests := []struct {
+		name string
+	}{
+		{name: "a Local that talks to the tailscaled of this machine"},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			s.IsType(&local.Client{}, NewLocal().api)
+		})
+	}
 }

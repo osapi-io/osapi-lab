@@ -51,12 +51,13 @@ func (s *DenialsPublicTestSuite) SetupSubTest() {
 }
 
 // selinuxRecords are three AVCs of one group, not in the order of their
-// time, one of them again from the kernel log, an AVC of a different group,
-// and a line that is no denial.
+// time, one of them again from the kernel log, two AVCs of one event with
+// one serial, each in its own group, and a line that is no denial.
 const selinuxRecords = `type=AVC msg=audit(1796582480.336:669): avc:  denied  { nnp_transition } for  pid=8192 comm="sudo" scontext=system_u:system_r:unconfined_service_t:s0 tcontext=system_u:system_r:container_runtime_t:s0 tclass=process2 permissive=0
 type=AVC msg=audit(1796582477.329:667): avc:  denied  { nnp_transition } for  pid=8179 comm="osapi" scontext=system_u:system_r:unconfined_service_t:s0 tcontext=system_u:system_r:container_runtime_t:s0 tclass=process2 permissive=0
 audit: type=1400 audit(1796582477.329:667): avc:  denied  { nnp_transition } for  pid=8179 comm="osapi" scontext=system_u:system_r:unconfined_service_t:s0 tcontext=system_u:system_r:container_runtime_t:s0 tclass=process2 permissive=0
 type=AVC msg=audit(1796582470.100:600): avc:  denied  { read write } for  pid=8100 comm="chronyd" name="chrony.conf" scontext=system_u:system_r:chronyd_t:s0 tcontext=unconfined_u:object_r:user_tmp_t:s0 tclass=file permissive=1
+type=AVC msg=audit(1796582470.100:600): avc:  denied  { add_name } for  pid=8100 comm="chronyd" name="chrony.conf" scontext=system_u:system_r:chronyd_t:s0 tcontext=unconfined_u:object_r:etc_t:s0 tclass=dir permissive=1
 type=AVC msg=audit(1796582490.100:671): avc:  denied  { nnp_transition } for  pid=8200 comm="osapi" scontext=system_u:system_r:unconfined_service_t:s0 tcontext=system_u:system_r:container_runtime_t:s0 tclass=process2 permissive=0
 kernel: eth0: link up
 `
@@ -125,6 +126,19 @@ func (s *DenialsPublicTestSuite) TestDenials() {
 						Target:      "unconfined_u:object_r:user_tmp_t:s0",
 						Class:       "file",
 						Permissions: "read write",
+						Count:       1,
+						Command:     "chronyd",
+						Name:        "chrony.conf",
+						Permissive:  true,
+						First:       at(1796582470),
+						Last:        at(1796582470),
+					},
+					{
+						Kind:        "selinux",
+						Source:      "system_u:system_r:chronyd_t:s0",
+						Target:      "unconfined_u:object_r:etc_t:s0",
+						Class:       "dir",
+						Permissions: "add_name",
 						Count:       1,
 						Command:     "chronyd",
 						Name:        "chrony.conf",

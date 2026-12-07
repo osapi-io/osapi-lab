@@ -39,17 +39,19 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/osapi-io/osapi-lab/internal/audit"
+	"github.com/osapi-io/osapi-lab/internal/caller"
 	"github.com/osapi-io/osapi-lab/internal/server"
 	"github.com/osapi-io/osapi-lab/internal/server/mocks"
-	"github.com/osapi-io/osapi-lab/internal/tailnet"
-	tailnetmocks "github.com/osapi-io/osapi-lab/internal/tailnet/mocks"
 )
 
 // now is the clock of each test.
 var now = time.Date(2026, 12, 6, 18, 0, 0, 0, time.UTC)
 
-// alice is the caller of each test.
-var alice = tailnet.Caller{Login: "alice@example.com", Node: "laptop", Addr: "127.0.0.1:1"}
+// alice is the caller of each test: an agent on this machine, on loopback.
+var alice = caller.Caller{LocalUser: "alice", PID: 4242, Command: "claude", Addr: "127.0.0.1:1"}
+
+// peer is a caller from the tailnet.
+var peer = caller.Caller{Login: "alice@example.com", Node: "laptop", Addr: "100.64.0.2:51000"}
 
 // auditWriter is an io.Writer that a test reads after the server wrote to
 // it from the goroutine of a request.
@@ -90,7 +92,8 @@ type serverSuite struct {
 
 	lab     *mocks.MockLab
 	gh      *mocks.MockGitHub
-	tailnet *tailnetmocks.MockResolver
+	tailnet *mocks.MockIdentifier
+	local   *mocks.MockIdentifier
 	audit   *auditWriter
 	http    *httptest.Server
 	session *mcp.ClientSession
@@ -110,14 +113,16 @@ func (s *serverSuite) start(failAudit bool) {
 	ctrl := gomock.NewController(s.T())
 	s.lab = mocks.NewMockLab(ctrl)
 	s.gh = mocks.NewMockGitHub(ctrl)
-	s.tailnet = tailnetmocks.NewMockResolver(ctrl)
-	s.tailnet.EXPECT().WhoIs(gomock.Any(), gomock.Any()).Return(alice, nil).AnyTimes()
+	s.tailnet = mocks.NewMockIdentifier(ctrl)
+	s.local = mocks.NewMockIdentifier(ctrl)
+	s.local.EXPECT().WhoIs(gomock.Any(), gomock.Any()).Return(alice, nil).AnyTimes()
 	s.audit = &auditWriter{fail: failAudit}
 
 	srv := &server.Server{
 		Lab:     s.lab,
 		GitHub:  s.gh,
 		Tailnet: s.tailnet,
+		Local:   s.local,
 		Audit:   audit.New(s.audit),
 		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Version: "test",
@@ -206,24 +211,50 @@ func (s *ServerPublicTestSuite) TestHandler() {
 			},
 		},
 		{
-			name: "a request from an address that is not a peer of the tailnet is refused",
+			name: "a peer of the tailnet is named by Tailscale",
 			check: func() {
-				refused := tailnetmocks.NewMockResolver(gomock.NewController(s.T()))
-				refused.EXPECT().
-					WhoIs(gomock.Any(), gomock.Any()).
-					Return(tailnet.Caller{}, errors.New("no match"))
-				srv := &server.Server{
-					Tailnet: refused,
-					Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
-					Now:     time.Now,
-				}
+				s.tailnet.EXPECT().WhoIs(gomock.Any(), peer.Addr).Return(peer, nil)
+
+				rec := s.post(peer.Addr)
+
+				s.Equal(http.StatusOK, rec.Code)
+			},
+		},
+		{
+			name: "an address that is not a peer of the tailnet is refused",
+			check: func() {
+				s.tailnet.EXPECT().
+					WhoIs(gomock.Any(), "192.0.2.1:51000").
+					Return(caller.Caller{}, errors.New("no match"))
+
+				rec := s.post("192.0.2.1:51000")
+
+				s.Equal(http.StatusForbidden, rec.Code)
+				s.Equal(
+					"the lab answers only peers of its tailnet and processes of its machine\n",
+					rec.Body.String(),
+				)
+			},
+		},
+		{
+			name: "a caller on loopback that the OS cannot name is refused",
+			check: func() {
+				local := mocks.NewMockIdentifier(gomock.NewController(s.T()))
+				local.EXPECT().
+					WhoIs(gomock.Any(), "[::1]:51000").
+					Return(caller.Caller{}, errors.New("no process"))
 				rec := httptest.NewRecorder()
 				req := httptest.NewRequest(http.MethodPost, server.Path, strings.NewReader("{}"))
+				req.RemoteAddr = "[::1]:51000"
+				srv := &server.Server{
+					Local:  local,
+					Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+					Now:    time.Now,
+				}
 
 				srv.Handler().ServeHTTP(rec, req)
 
 				s.Equal(http.StatusForbidden, rec.Code)
-				s.Equal("the lab answers only peers of its tailnet\n", rec.Body.String())
 			},
 		},
 		{
@@ -271,6 +302,33 @@ func (s *ServerPublicTestSuite) TestHandler() {
 	for _, tt := range tests {
 		s.Run(tt.name, tt.check)
 	}
+}
+
+// post sends an initialize request from remoteAddr to the server, and
+// returns the answer.
+func (s *serverSuite) post(remoteAddr string) *httptest.ResponseRecorder {
+	srv := &server.Server{
+		Lab:     s.lab,
+		GitHub:  s.gh,
+		Tailnet: s.tailnet,
+		Local:   s.local,
+		Audit:   audit.New(s.audit),
+		Logger: slog.New(
+			slog.NewTextHandler(io.Discard, nil),
+		),
+		Version: "test",
+		Now:     func() time.Time { return now },
+	}
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",` +
+		`"capabilities":{},"clientInfo":{"name":"test","version":"test"}}}`
+	req := httptest.NewRequest(http.MethodPost, server.Path, strings.NewReader(body))
+	req.RemoteAddr = remoteAddr
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	return rec
 }
 
 // headerTransport adds a header to each request.

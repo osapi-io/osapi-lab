@@ -24,6 +24,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/osapi-io/osapi-lab/internal/caller"
 	"github.com/osapi-io/osapi-lab/internal/github"
 	"github.com/osapi-io/osapi-lab/internal/lab"
 )
@@ -44,6 +45,15 @@ type Lab interface {
 		vms []string,
 		since time.Time,
 	) ([]lab.VMDenials, error)
+}
+
+// Identifier names the caller at a remote address: Tailscale for a peer of
+// the tailnet, or the OS for a process of this machine on loopback.
+type Identifier interface {
+	WhoIs(
+		ctx context.Context,
+		remoteAddr string,
+	) (caller.Caller, error)
 }
 
 // GitHub reads the pull requests of the owner.

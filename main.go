@@ -18,9 +18,9 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-// Package main is the MCP server of the osapi lab. It listens only on the
-// tailnet addresses of this machine, and runs beside the checkout of
-// osapi-lab that it reads.
+// Package main is the MCP server of the osapi lab. It listens only on
+// loopback and on the tailnet addresses of this machine, and runs beside
+// the checkout of osapi-lab that it reads.
 package main
 
 import (
@@ -45,6 +45,7 @@ import (
 	"github.com/osapi-io/osapi-lab/internal/command"
 	"github.com/osapi-io/osapi-lab/internal/github"
 	"github.com/osapi-io/osapi-lab/internal/lab"
+	"github.com/osapi-io/osapi-lab/internal/localpeer"
 	"github.com/osapi-io/osapi-lab/internal/server"
 	"github.com/osapi-io/osapi-lab/internal/tailnet"
 )
@@ -59,7 +60,11 @@ func main() {
 
 func run(logger *slog.Logger) error {
 	labDir := flag.String("lab-dir", ".", "the checkout of osapi-lab, with its .lab")
-	port := flag.Int("port", 8765, "the port on each tailnet address of this machine")
+	port := flag.Int(
+		"port",
+		8765,
+		"the port on loopback and on each tailnet address of this machine",
+	)
 	hubState := flag.String(
 		"hub-state",
 		".osapi-lab",
@@ -103,6 +108,7 @@ func run(logger *slog.Logger) error {
 		Lab:     &lab.Lab{Dir: dir, FS: fs, Runner: runner, HubState: *hubState},
 		GitHub:  github.GitHub{Runner: runner, Owner: *owner},
 		Tailnet: ts,
+		Local:   localpeer.Lsof{Runner: runner},
 		Audit:   audit.New(f),
 		Logger:  logger,
 		Version: version(),
@@ -110,6 +116,9 @@ func run(logger *slog.Logger) error {
 	}
 	httpServer := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
 
+	// Loopback is for the agents that run on this machine. The tailnet
+	// addresses are for each other machine. No other address listens.
+	addrs = append(addrs, netip.AddrFrom4([4]byte{127, 0, 0, 1}))
 	errs := make(chan error, len(addrs))
 	for _, addr := range addrs {
 		ln, err := net.Listen("tcp", netip.AddrPortFrom(addr, uint16(*port)).String())

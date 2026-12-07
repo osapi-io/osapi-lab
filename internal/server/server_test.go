@@ -27,7 +27,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/osapi-io/osapi-lab/internal/tailnet"
+	"github.com/osapi-io/osapi-lab/internal/caller"
 )
 
 type ServerTestSuite struct {
@@ -48,12 +48,12 @@ func (s *ServerTestSuite) TestCallerOf() {
 	tests := []struct {
 		name string
 		req  *mcp.CallToolRequest
-		want tailnet.Caller
+		want caller.Caller
 	}{
 		{
 			name: "the caller that identify wrote",
 			req:  &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: header}},
-			want: tailnet.Caller{
+			want: caller.Caller{
 				Login: "alice@example.com",
 				Node:  "laptop",
 				Addr:  "100.64.0.2:51000",
@@ -62,19 +62,19 @@ func (s *ServerTestSuite) TestCallerOf() {
 		{
 			name: "a request with no HTTP, such as over stdio, has no caller",
 			req:  &mcp.CallToolRequest{},
-			want: tailnet.Caller{},
+			want: caller.Caller{},
 		},
 		{
 			name: "a header that is not JSON names no caller",
 			req: &mcp.CallToolRequest{Extra: &mcp.RequestExtra{Header: http.Header{
 				http.CanonicalHeaderKey(callerHeader): []string{"{"},
 			}}},
-			want: tailnet.Caller{},
+			want: caller.Caller{},
 		},
 		{
 			name: "a request with no header has no caller",
 			req:  &mcp.CallToolRequest{Extra: &mcp.RequestExtra{}},
-			want: tailnet.Caller{},
+			want: caller.Caller{},
 		},
 	}
 

@@ -29,13 +29,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/osapi-io/osapi-lab/internal/tailnet"
+	"github.com/osapi-io/osapi-lab/internal/caller"
 )
 
 // Entry is one call of a tool.
 type Entry struct {
 	Time     time.Time       `json:"time"`
-	Caller   tailnet.Caller  `json:"caller"`
+	Caller   caller.Caller   `json:"caller"`
 	Tool     string          `json:"tool"`
 	Input    json.RawMessage `json:"input,omitempty"`
 	Outcome  string          `json:"outcome"`

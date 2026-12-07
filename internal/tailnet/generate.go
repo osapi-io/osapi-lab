@@ -20,4 +20,4 @@
 
 package tailnet
 
-//go:generate go tool go.uber.org/mock/mockgen -source=types.go -destination=types.gen_test.go -package=tailnet -exclude_interfaces=Resolver
+//go:generate go tool go.uber.org/mock/mockgen -source=types.go -destination=types.gen_test.go -package=tailnet

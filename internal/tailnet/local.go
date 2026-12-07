@@ -27,6 +27,8 @@ import (
 	"net/netip"
 
 	"tailscale.com/client/local"
+
+	"github.com/osapi-io/osapi-lab/internal/caller"
 )
 
 // Local reads the tailnet through the local API of tailscaled on this
@@ -44,25 +46,25 @@ func NewLocal() *Local {
 func (l *Local) WhoIs(
 	ctx context.Context,
 	remoteAddr string,
-) (Caller, error) {
+) (caller.Caller, error) {
 	who, err := l.api.WhoIs(ctx, remoteAddr)
 	if err != nil {
-		return Caller{}, fmt.Errorf("whois %s: %w", remoteAddr, err)
+		return caller.Caller{}, fmt.Errorf("whois %s: %w", remoteAddr, err)
 	}
 	if who.Node == nil {
-		return Caller{}, fmt.Errorf("whois %s: no node", remoteAddr)
+		return caller.Caller{}, fmt.Errorf("whois %s: no node", remoteAddr)
 	}
 
-	caller := Caller{
+	c := caller.Caller{
 		Node: who.Node.ComputedName,
 		Tags: who.Node.Tags,
 		Addr: remoteAddr,
 	}
 	if !who.Node.IsTagged() && who.UserProfile != nil {
-		caller.Login = who.UserProfile.LoginName
+		c.Login = who.UserProfile.LoginName
 	}
 
-	return caller, nil
+	return c, nil
 }
 
 // Addrs returns the Tailscale addresses of this machine.

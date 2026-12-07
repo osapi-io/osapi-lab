@@ -14,6 +14,7 @@ import (
 	reflect "reflect"
 	time "time"
 
+	caller "github.com/osapi-io/osapi-lab/internal/caller"
 	github "github.com/osapi-io/osapi-lab/internal/github"
 	lab "github.com/osapi-io/osapi-lab/internal/lab"
 	gomock "go.uber.org/mock/gomock"
@@ -131,6 +132,45 @@ func (m *MockLab) Lock(ctx context.Context) (lab.Lock, error) {
 func (mr *MockLabMockRecorder) Lock(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Lock", reflect.TypeOf((*MockLab)(nil).Lock), ctx)
+}
+
+// MockIdentifier is a mock of Identifier interface.
+type MockIdentifier struct {
+	ctrl     *gomock.Controller
+	recorder *MockIdentifierMockRecorder
+	isgomock struct{}
+}
+
+// MockIdentifierMockRecorder is the mock recorder for MockIdentifier.
+type MockIdentifierMockRecorder struct {
+	mock *MockIdentifier
+}
+
+// NewMockIdentifier creates a new mock instance.
+func NewMockIdentifier(ctrl *gomock.Controller) *MockIdentifier {
+	mock := &MockIdentifier{ctrl: ctrl}
+	mock.recorder = &MockIdentifierMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockIdentifier) EXPECT() *MockIdentifierMockRecorder {
+	return m.recorder
+}
+
+// WhoIs mocks base method.
+func (m *MockIdentifier) WhoIs(ctx context.Context, remoteAddr string) (caller.Caller, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "WhoIs", ctx, remoteAddr)
+	ret0, _ := ret[0].(caller.Caller)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// WhoIs indicates an expected call of WhoIs.
+func (mr *MockIdentifierMockRecorder) WhoIs(ctx, remoteAddr any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "WhoIs", reflect.TypeOf((*MockIdentifier)(nil).WhoIs), ctx, remoteAddr)
 }
 
 // MockGitHub is a mock of GitHub interface.

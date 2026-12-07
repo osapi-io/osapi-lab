@@ -19,8 +19,9 @@
 // DEALINGS IN THE SOFTWARE.
 
 // Package server is the MCP server of the lab: the tools that read and run
-// the lab, over streamable HTTP, for callers on the tailnet. Each request
-// names its caller through the local API of Tailscale, and each call of a
+// the lab, over streamable HTTP, for callers on the tailnet and processes of
+// this machine on loopback. Each request names its caller, through the local
+// API of Tailscale or the OS, and each call of a
 // tool writes one line of audit.
 package server
 
@@ -30,12 +31,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/osapi-io/osapi-lab/internal/audit"
-	"github.com/osapi-io/osapi-lab/internal/tailnet"
+	"github.com/osapi-io/osapi-lab/internal/caller"
 )
 
 // Name is the name of the server, as MCP clients see it.
@@ -44,18 +46,22 @@ const Name = "osapi-lab"
 // Path is the path of the MCP endpoint.
 const Path = "/mcp"
 
-// callerHeader carries the caller of a request, as Tailscale names it, from
+// callerHeader carries the caller of a request, as identify names it, from
 // the HTTP handler to the tools. The handler deletes the header that a
 // client sends, so a caller cannot name itself.
 const callerHeader = "X-Osapi-Lab-Caller"
 
 // Server holds what the tools use.
 type Server struct {
-	Lab     Lab
-	GitHub  GitHub
-	Tailnet tailnet.Resolver
-	Audit   *audit.Log
-	Logger  *slog.Logger
+	Lab    Lab
+	GitHub GitHub
+	// Tailnet names a caller from a peer of the tailnet.
+	Tailnet Identifier
+	// Local names a caller on loopback: a process of this machine, such as
+	// an agent that runs beside the server.
+	Local  Identifier
+	Audit  *audit.Log
+	Logger *slog.Logger
 	// Version is the version of the server, as MCP clients see it.
 	Version string
 	// Now is the clock of the audit and of the times that a tool reads.
@@ -63,7 +69,7 @@ type Server struct {
 }
 
 // Handler returns the HTTP handler of the server: MCP over streamable
-// HTTP, for each caller that the tailnet names.
+// HTTP, for each caller that the tailnet or the OS names.
 func (s *Server) Handler() http.Handler {
 	srv := mcp.NewServer(&mcp.Implementation{Name: Name, Version: s.Version}, &mcp.ServerOptions{
 		Instructions: instructions,
@@ -93,29 +99,39 @@ const instructions = `The tools of the osapi lab: a hub with the controller of o
 	`of osapi-io can merge: its review labels, the review comments that name its head, and its checks. ` +
 	`No tool removes the lab or changes its security settings: a person does that.`
 
-// identify names the caller of each request through Tailscale, and refuses
-// a request from an address that is not a peer of the tailnet.
+// identify names the caller of each request: through the OS for a request
+// on loopback, and through Tailscale for each other request. It refuses a
+// request whose caller it cannot name.
 func (s *Server) identify(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del(callerHeader)
-		caller, err := s.Tailnet.WhoIs(r.Context(), r.RemoteAddr)
+		who := s.Tailnet
+		if isLoopback(r.RemoteAddr) {
+			who = s.Local
+		}
+		c, err := who.WhoIs(r.Context(), r.RemoteAddr)
 		if err != nil {
-			s.Logger.Warn(
-				"refused a request that is not from the tailnet",
-				"addr",
-				r.RemoteAddr,
-				"error",
-				err,
+			s.Logger.Warn("refused a request with no caller", "addr", r.RemoteAddr, "error", err)
+			http.Error(
+				w,
+				"the lab answers only peers of its tailnet and processes of its machine",
+				http.StatusForbidden,
 			)
-			http.Error(w, "the lab answers only peers of its tailnet", http.StatusForbidden)
 
 			return
 		}
-		// A Caller has only strings, which always marshal.
-		data, _ := json.Marshal(caller) //nolint:errcheck
+		// A Caller has only strings and an int, which always marshal.
+		data, _ := json.Marshal(c) //nolint:errcheck
 		r.Header.Set(callerHeader, string(data))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// isLoopback reports whether remoteAddr, an ip:port, is on loopback.
+func isLoopback(remoteAddr string) bool {
+	addr, err := netip.ParseAddrPort(remoteAddr)
+
+	return err == nil && addr.Addr().Unmap().IsLoopback()
 }
 
 // handler is the body of a tool: its typed input, its typed output.
@@ -160,14 +176,14 @@ func addTool[In, Out any](
 }
 
 // callerOf reads the caller that identify wrote into the request.
-func callerOf(req *mcp.CallToolRequest) tailnet.Caller {
-	var caller tailnet.Caller
+func callerOf(req *mcp.CallToolRequest) caller.Caller {
+	var c caller.Caller
 	if req.Extra == nil || req.Extra.Header == nil {
-		return caller
+		return c
 	}
-	if err := json.Unmarshal([]byte(req.Extra.Header.Get(callerHeader)), &caller); err != nil {
-		return tailnet.Caller{}
+	if err := json.Unmarshal([]byte(req.Extra.Header.Get(callerHeader)), &c); err != nil {
+		return caller.Caller{}
 	}
 
-	return caller
+	return c
 }

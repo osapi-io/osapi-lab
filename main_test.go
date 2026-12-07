@@ -39,5 +39,15 @@ func TestMainTestSuite(t *testing.T) {
 // TestPatterns checks each regular expression of each package that main
 // links: a bad one matches nothing, and only this test finds it.
 func (s *MainTestSuite) TestPatterns() {
-	s.NoError(pattern.Errors())
+	tests := []struct {
+		name string
+	}{
+		{name: "each expression of each package compiles"},
+	}
+
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			s.NoError(pattern.Errors())
+		})
+	}
 }

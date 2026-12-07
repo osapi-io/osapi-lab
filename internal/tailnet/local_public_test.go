@@ -32,6 +32,7 @@ import (
 	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/tailcfg"
 
+	"github.com/osapi-io/osapi-lab/internal/caller"
 	"github.com/osapi-io/osapi-lab/internal/tailnet"
 )
 
@@ -58,7 +59,7 @@ func (s *LocalPublicTestSuite) TestWhoIs() {
 		name    string
 		resp    *apitype.WhoIsResponse
 		err     error
-		want    tailnet.Caller
+		want    caller.Caller
 		wantErr string
 	}{
 		{
@@ -67,7 +68,7 @@ func (s *LocalPublicTestSuite) TestWhoIs() {
 				Node:        &tailcfg.Node{ComputedName: "laptop"},
 				UserProfile: &tailcfg.UserProfile{LoginName: "alice@example.com"},
 			},
-			want: tailnet.Caller{Login: "alice@example.com", Node: "laptop", Addr: addr},
+			want: caller.Caller{Login: "alice@example.com", Node: "laptop", Addr: addr},
 		},
 		{
 			name: "a tagged peer has no login",
@@ -75,12 +76,12 @@ func (s *LocalPublicTestSuite) TestWhoIs() {
 				Node:        &tailcfg.Node{ComputedName: "runner", Tags: []string{"tag:ci"}},
 				UserProfile: &tailcfg.UserProfile{LoginName: "tagged-devices"},
 			},
-			want: tailnet.Caller{Node: "runner", Tags: []string{"tag:ci"}, Addr: addr},
+			want: caller.Caller{Node: "runner", Tags: []string{"tag:ci"}, Addr: addr},
 		},
 		{
 			name: "a peer with no user profile",
 			resp: &apitype.WhoIsResponse{Node: &tailcfg.Node{ComputedName: "laptop"}},
-			want: tailnet.Caller{Node: "laptop", Addr: addr},
+			want: caller.Caller{Node: "laptop", Addr: addr},
 		},
 		{
 			name:    "an answer with no node",

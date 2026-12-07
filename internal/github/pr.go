@@ -42,7 +42,7 @@ const (
 
 var (
 	// repoPattern is the name of a repository.
-	repoPattern = pattern.New(`^[A-Za-z0-9_.-]+$`)
+	repoPattern = pattern.New(`^[A-Za-z0-9][A-Za-z0-9_.-]*$`)
 	// reviewPattern is the start of a comment of a review, such as
 	// "Standards review at" or "Code re-review:".
 	reviewPattern = pattern.New(`(?i)^\s*(standards|code)\s+(re-)?review\b`)
