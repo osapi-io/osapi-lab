@@ -211,8 +211,8 @@ build {
       local.agent_dropin[var.distro],
       [
         # The image has no agent unit. The lab_agent role installs the agent
-        # with osapi agent service install on each run that reaches the VM:
-        # the osapi user, the broker and the rescue units, as on a host.
+        # with osapi install --agent on each run that reaches the VM: the
+        # osapi user, the broker and the rescue units, as on a host.
         "systemctl daemon-reload",
         "rm -rf /tmp/lab",
         # Every clone of this image must get its own machine ID, which osapi

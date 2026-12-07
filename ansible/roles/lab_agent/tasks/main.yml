@@ -22,11 +22,12 @@
     regexp: ^revision=
     line: revision={{ lab_build_revision }}
 
-# The agent runs as osapi, as osapi agent service install makes it on a host:
-# the osapi user, its sandboxed unit, the root broker, the enabled list and the
-# units of the rescue. The image bakes none of them, so a new clone installs
-# here, and a bump installs again with its build. --force replaces the config,
-# so the run keeps the lab's config and puts it back after the install.
+# The agent runs as osapi, as osapi install --agent makes it on a host: the
+# osapi user, its sandboxed unit, the root broker, the enabled list, the units
+# of the rescue and the range of ping. The image bakes none of them, so a new
+# clone installs here, and a bump installs again with its build. The image has
+# the lab's config with its join string, and the install keeps a config that
+# the host has, so the run gives no --join.
 - name: Check whether the broker is installed
   ansible.builtin.stat:
     path: /etc/systemd/system/osapi-privileged.socket
@@ -35,13 +36,6 @@
 - name: Keep whether the run installs the agent
   ansible.builtin.set_fact:
     lab_agent_install: "{{ lab_agent_update | bool or not lab_agent_broker.stat.exists }}"
-
-- name: Read the lab's config of the agent
-  when: lab_agent_install
-  ansible.builtin.slurp:
-    src: /etc/osapi/osapi.yaml
-  register: lab_agent_config
-  no_log: true
 
 - name: List the behaviors of the build
   when: lab_agent_install
@@ -56,27 +50,22 @@
   ansible.builtin.command:
     argv:
       - /usr/local/bin/osapi
-      - agent
-      - service
       - install
-      - --join
-      - "{{ (lab_agent_config.content | b64decode | from_yaml).agent.join }}"
+      - --agent
       - --privileged
       - "{{ (lab_agent_behaviors.stdout | from_json)['items'] | map(attribute='name') | join(',') }}"
-      - --force
       - --json
-  no_log: true
   changed_when: true
 
-- name: Put the lab's config back
+# The image wrote the config as root, before the user osapi was there. The
+# install keeps it as it is, so the agent gets it here.
+- name: Give the lab's config to the agent
   when: lab_agent_install
-  ansible.builtin.copy:
-    content: "{{ lab_agent_config.content | b64decode }}"
-    dest: /etc/osapi/osapi.yaml
+  ansible.builtin.file:
+    path: /etc/osapi/osapi.yaml
     owner: osapi
     group: osapi
     mode: "0600"
-  no_log: true
 
 # A VM that upgrades in place keeps its keys where its old agent had them: a
 # root agent in /etc/osapi/pki/agent, and an earlier osapi agent in
@@ -116,8 +105,8 @@
   changed_when: true
 
 # The agent pings on an ICMP datagram socket, which needs its group in
-# net.ipv4.ping_group_range. osapi agent service install widens the range
-# when it does not hold that group: Ubuntu keeps the kernel default, which
+# net.ipv4.ping_group_range. osapi install widens the range when it does not
+# hold that group: Ubuntu keeps the kernel default, which
 # holds no group. Thus the old file of the image is not needed.
 - name: Remove the ping range of the old image
   ansible.builtin.file:
