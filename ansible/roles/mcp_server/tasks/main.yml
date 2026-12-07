@@ -97,7 +97,12 @@
       - -o
       - ConnectTimeout=10
       - "{{ mcp_server_hub_host }}"
-      - curl -s -o /dev/null -m {{ mcp_server_reach_timeout }} -w '%{http_code}' {{ mcp_server_url.stdout | quote }}
+      # The log keeps the lines of the run before, so a restarted server may
+      # not listen yet: the hub tries for mcp_server_reach_tries seconds.
+      - >-
+        for _ in $(seq {{ mcp_server_reach_tries }}); do
+        c=$(curl -s -o /dev/null -m {{ mcp_server_reach_timeout }} -w '%{http_code}' {{ mcp_server_url.stdout | quote }});
+        case $c in [1-5][0-9][0-9]) break ;; esac; sleep 1; done; printf %s "$c"
   register: mcp_server_reach
   changed_when: false
   failed_when: false

@@ -19,5 +19,8 @@ mcp_server_log: "{{ lab_state }}/mcp/server.log"
 mcp_server_path: "{{ lookup('ansible.builtin.env', 'PATH') }}"
 # How long the hub waits for an answer from the server, in seconds.
 mcp_server_reach_timeout: 5
+# How many times the hub tries the server, one second apart, while a
+# restarted server starts to listen.
+mcp_server_reach_tries: 10
 # The host of the hub in .lab/ssh/config, which the client role writes.
 mcp_server_hub_host: lab-hub
