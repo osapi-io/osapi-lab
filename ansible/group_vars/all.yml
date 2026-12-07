@@ -205,4 +205,4 @@ lab_vm_label_prefix: "{{ lab_label_prefix }}.vm."
 
 # The version of osapi-mcp (osapi-io/osapi-mcp) that `just mcp` installs: a
 # tag, or the pseudo-version of a commit of its main.
-mcp_version: v0.0.0-20261207054141-4c8245329ec7
+mcp_version: v0.0.0-20261207061641-004249da9d3f
