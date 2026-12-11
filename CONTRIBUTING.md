@@ -364,6 +364,8 @@ a few. Use squash and rebase to combine commits.
 - **What you ran on a hub.** Tell which recipes you ran on a hub. If nobody ran
   a recipe, nobody checked it.
 - **Examples.** Add examples or screenshots that show the effect of your change.
+- **Checks.** A pull request merges only when each check that branch protection
+  requires passes. `.github/repos.json` names them.
 - **Draft pull requests.** If your change is not complete but you want to
   discuss it, open the pull request as a draft. Start the discussion in a
   comment, not in the description. Then you can change the description later and
