@@ -138,7 +138,7 @@ locals {
   security_module = {
     ubuntu   = local.apparmor
     debian   = local.apparmor
-    fedora   = concat(local.selinux, ["restorecon /boot/lost+found"])
+    fedora   = concat(local.selinux, ["restorecon -i /boot/lost+found"])
     opensuse = local.selinux
   }
 
