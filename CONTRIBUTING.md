@@ -155,6 +155,16 @@ state of the firewall. When you move the checkout, run it again. After the
 admit, `just mcp` asks the hub to connect to the server. When no answer comes,
 it tells why. The run does not fail, because loopback works without the admit.
 
+osapi has an MCP server too. The controller of the lab serves each method of a
+behavior as a tool at `/mcp`, so an agent can test a change as a customer does.
+`deploy` and `just ssh` write its config to `.lab/config/mcp.json`. The file has
+the admin token of the lab. Give it to the agent by its path, and do not print
+it:
+
+```bash
+claude --mcp-config .lab/config/mcp.json
+```
+
 `known-failures.yaml` names each known failure of the integration suite, with
 its issue, for the `int_summary` tool. The
 [design page](https://github.com/osapi-io/specs/blob/main/components/osapi-mcp/server.md)
