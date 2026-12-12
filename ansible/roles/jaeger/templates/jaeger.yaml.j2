@@ -1,5 +1,5 @@
 # Jaeger for the lab, in memory. OTLP gRPC on every interface, so that the VMs
-# and remote agents can send traces. The UI only on the hub's tailnet address,
+# can send traces. The UI only on the hub's tailnet address,
 # because it has no authentication: a machine on the tailnet can open it, and a
 # machine on the hub's local network cannot. Both serve the hub's Tailscale
 # certificate, as the controller's API does.
