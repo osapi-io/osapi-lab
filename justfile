@@ -224,7 +224,7 @@ int *vms:
         echo "   ok    vm-check  $log"
     else
         echo "   FAIL  vm-check  $log"
-        sed -n '/^TASK \[vm_check/,/^PLAY RECAP/p' "$log"
+        sed -n '/^fatal: /,/^PLAY RECAP/p' "$log"
         failed+=(vm-check)
     fi
     echo "took $((SECONDS / 60))m$((SECONDS % 60))s"

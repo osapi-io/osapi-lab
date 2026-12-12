@@ -1,8 +1,8 @@
 ---
 # Checks the VMs of lab_only after `just int`, as lab.yml checks them after a
-# change. Changes nothing, so it takes no lock. A VM that is not running gets no
-# check. When that VM is debian-lts, vm_inventory stops the run, and no VM gets
-# one. `just int` fails in each case, because the suite of the VM fails.
+# change. Changes nothing, so it takes no lock. A check that does not reach a VM
+# must not pass: the run fails when a VM of the run is not running, and when the
+# checkout has no inventory.
 - name: Find the running VMs
   hosts: hub
   gather_facts: true
@@ -11,6 +11,24 @@
     PATH: "{{ lab_hub_path }}"
   roles:
     - vm_inventory
+
+- name: Refuse a check that does not reach each VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Refuse a check that does not reach each VM
+      vars:
+        vm_check_missing: >-
+          {{ lab_only_vms | default(lab_vms | map(attribute='name'), true)
+             | reject('in', groups['vms'] | default([])) | list }}
+      ansible.builtin.assert:
+        that: vm_check_missing | length == 0
+        fail_msg: >-
+          The run found no address for {{ vm_check_missing | join(', ') }}. Start
+          the VM with `just start`. In a checkout with no ansible/inventory.yml, copy
+          inventory.example.yml to it, or run from the main checkout.
+        quiet: true
 
 - name: Check the VMs
   hosts: vms
