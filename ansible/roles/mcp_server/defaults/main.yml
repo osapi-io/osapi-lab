@@ -11,6 +11,8 @@ mcp_server_version: "{{ mcp_version }}"
 mcp_server_port: 8765
 # The server binary. go install writes it here, by its name.
 mcp_server_bin: "{{ lab_state }}/bin/osapi-mcp"
+# The config of the server.
+mcp_server_config: "{{ lab_state }}/mcp/config.yaml"
 # The log of the server: what it listens on, and each refused request. Each
 # call of a tool goes to the audit log, .lab/mcp/audit.log.
 mcp_server_log: "{{ lab_state }}/mcp/server.log"

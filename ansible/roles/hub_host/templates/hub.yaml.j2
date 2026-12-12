@@ -28,7 +28,8 @@ controller:
           key: {{ ('secret://' ~ lab_vault ~ '/' ~ lab_vault_signing_key_prefix ~ k.id) if hub_signing_in_vault | default(false) | bool else k.key }}
 {% endfor %}
   nats:
-    port: {{ lab_nats_port }}
+    urls:
+      - tls://localhost:{{ lab_nats_port }}
     # The controller's user, from osapi nats auth operator create, with the
     # least permissions of its role.
     auth:
@@ -50,13 +51,14 @@ controller:
     # deletes one that went away some other way, such as by hand, when it has
     # not reported for a day.
     delete_after: 24h
-  # The join. join token create reads the certificate of NATS at this URL,
+  # The join. join token create reads the certificate of NATS at these URLs,
   # the tailnet name, which the hub reaches also when no VM runs; lab_images
   # puts the gateway of tart's network in each VM's join string. The
   # controller mints each agent's user with the scoped signing keys that
   # osapi nats auth operator create made.
   join:
-    url: {{ lab_nats_url }}
+    urls:
+      - {{ lab_nats_url }}
     scoped: true
     signing_key_file: {{ hub_nats }}/agent-signing.nk
     join_signing_key_file: {{ hub_nats }}/join-signing.nk
@@ -97,8 +99,9 @@ nats:
       enabled: true
       cert_file: {{ hub_state }}/tls/api.crt
       key_file: {{ hub_state }}/tls/api.key
-    # Each stream and bucket in store_dir is encrypted with this key. The hub
-    # role makes it with osapi pki key create --name jetstream, one time.
+    # Each stream and bucket in store_dir is encrypted with this key. NATS
+    # makes it at its first start, while the store has no stream
+    # (osapi-io/osapi#2068). The hub_host role makes its directory.
     jetstream:
       key_file: {{ hub_state }}/secrets/jetstream.key
     auth:

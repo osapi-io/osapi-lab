@@ -9,8 +9,6 @@ agent:
   join: ${join}
   labels:
     distro: ${distro}
-  command:
-    enabled: true
 
 telemetry:
   tracing:

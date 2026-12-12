@@ -5,10 +5,22 @@
     state: directory
     mode: "0700"
 
+# The file has the admin token and the signing keys, so a run with --diff does
+# not print it.
 - name: Render the client config
+  diff: false
   ansible.builtin.template:
     src: cli.yaml.j2
     dest: "{{ lab_state }}/config/cli.yaml"
+    mode: "0600"
+
+# The tools of osapi itself, which the controller serves at /mcp. The file has
+# the admin token of the lab, so a run with --diff does not print it.
+- name: Render the MCP config of the AI agents
+  diff: false
+  ansible.builtin.template:
+    src: mcp.json.j2
+    dest: "{{ lab_state }}/config/mcp.json"
     mode: "0600"
 
 # The nats CLI in this directory, through .envrc, connects as the controller's
