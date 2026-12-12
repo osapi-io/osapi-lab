@@ -2,8 +2,8 @@
 # Finds each VM of lab_vms that runs on the hub, and adds it to the inventory,
 # reached over SSH through the hub. Each running VM is in the group vms, a VM
 # that upgrades in place also in vms_in_place, and a VM that the run gives a
-# new binary or restarts also in vms_update or vms_restart, and a VM that the
-# run clones again also in vms_install. Runs on the hub.
+# new binary or restarts also in vms_update or vms_restart. Each VM of a deploy
+# or a rebuild is also in vms_install, cloned again or not. Runs on the hub.
 
 # A VM of the run that just started gets its address in some seconds: the run
 # waits for it. Each other VM is running or not, and gets no wait.
