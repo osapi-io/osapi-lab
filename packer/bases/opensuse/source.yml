@@ -3,7 +3,9 @@
 # image that openSUSE builds with kiwi. Cirrus Labs publishes no openSUSE Tart
 # image, so the hub makes a Tart image from this one (the tart_base role).
 # Pin a build, not the link that always points at the latest, so the bytes
-# match the checksum. openSUSE lists the builds and their .sha256 files at
+# match the checksum. openSUSE keeps only the last build, so a new build breaks
+# this pin for a hub that has no base yet (osapi-io/osapi-lab#168). The current
+# build and its .sha256 are at
 # https://download.opensuse.org/distribution/leap/16.0/appliances/
-url: https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.aarch64-Cloud-Build18.95.qcow2
-sha256: 9158494113be517a940a32394200ccd87ab1abed427317a4e93e4aa9a070b6eb
+url: https://download.opensuse.org/distribution/leap/16.0/appliances/Leap-16.0-Minimal-VM.aarch64-Cloud-Build18.109.qcow2
+sha256: 35e18fc739dd4e6bfb5707c8353997f0f12c44e4b1fecc572fc261e6b857e691

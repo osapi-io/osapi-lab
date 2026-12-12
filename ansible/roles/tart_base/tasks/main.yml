@@ -115,7 +115,10 @@
 
     - name: Stop on the failure
       ansible.builtin.fail:
-        msg: The image {{ tart_base_name }} was not made. The failed task is above.
+        msg: >-
+          The image {{ tart_base_name }} was not made. The failed task is above.
+          If it is the download, the publisher probably deleted the image: pin the
+          current one, with its checksum, in {{ tart_base_source_dir }}/source.yml.
   always:
     - name: Delete the work directory
       ansible.builtin.file:
