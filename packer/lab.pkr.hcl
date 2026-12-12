@@ -101,16 +101,18 @@ locals {
   #   docker for it, so no user joins the docker group.
   # - chrony, for the ntp behavior, which runs chronyc. On Ubuntu and Debian
   #   it replaces systemd-timesyncd.
+  # - the tools of the security module: apparmor-utils on Ubuntu and Debian, and
+  #   policycoreutils on Fedora and openSUSE, which needs getenforce.
   # - no unattended-upgrades on Ubuntu and Debian. A VM gets its packages when
   #   the image is baked, and unattended-upgrades holds the dpkg lock after
   #   boot, so the package write examples fail with exit status 100.
   # The agent reports a behavior's program that the image lacks as
   # missing_programs, and the integration test TestPrograms fails on it.
   install_packages = {
-    ubuntu   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
-    debian   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
-    fedora   = ["dnf install -y -q moby-engine chrony"]
-    opensuse = ["zypper --non-interactive --quiet install --no-recommends docker chrony"]
+    ubuntu   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony apparmor-utils", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
+    debian   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony apparmor-utils", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
+    fedora   = ["dnf install -y -q moby-engine chrony policycoreutils"]
+    opensuse = ["zypper --non-interactive --quiet install --no-recommends docker chrony policycoreutils"]
   }
 
   # Fedora and openSUSE have no provider of their own, so their agents run the
@@ -124,6 +126,18 @@ locals {
     debian   = []
     fedora   = local.ignore_linux_dropin
     opensuse = local.ignore_linux_dropin
+  }
+
+  # The security module that the distribution turns on by default, enforcing
+  # from the first boot. lab_vms in ansible/group_vars/all.yml declares it for
+  # each VM, and the vm_check role checks it.
+  apparmor = ["systemctl enable apparmor.service"]
+  selinux  = ["sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config"]
+  security_module = {
+    ubuntu   = local.apparmor
+    debian   = local.apparmor
+    fedora   = local.selinux
+    opensuse = local.selinux
   }
 
   image = "img-${var.vm}-${var.image_tag}"
@@ -198,6 +212,7 @@ build {
         "hostnamectl set-hostname ${var.vm}",
       ],
       local.install_packages[var.distro],
+      local.security_module[var.distro],
       [
         "systemctl enable docker.service",
         "systemctl enable chronyd.service || systemctl enable chrony.service",

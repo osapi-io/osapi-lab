@@ -7,17 +7,26 @@
 # copies each new linux build into it and restarts its agent. Thus it keeps its
 # machine ID, its consumers and its job history across builds, as a host that
 # runs for a long time does (osapi-io/osapi-lab#49). `just rebuild` replaces it.
+#
+# security_module is selinux or apparmor, the one that the distribution turns
+# on by default. Each VM keeps it on and enforcing, and the vm_check role fails
+# on a VM that does not.
 lab_vms:
   - name: ubuntu-1
     image: ubuntu
+    security_module: apparmor
   - name: debian-1
     image: debian
+    security_module: apparmor
   - name: fedora-1
     image: fedora
+    security_module: selinux
   - name: opensuse-1
     image: opensuse
+    security_module: selinux
   - name: debian-lts
     image: debian
+    security_module: apparmor
     upgrade_in_place: true
 
 # --- The run ---
