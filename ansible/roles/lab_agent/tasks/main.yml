@@ -28,14 +28,24 @@
 # clone installs here, and a bump installs again with its build. The image has
 # the lab's config with its join string, and the install keeps a config that
 # the host has, so the run gives no --join.
-- name: Check whether the broker is installed
+#
+# The run installs when one of two files does not exist. The install writes
+# osapi.sha256 last, so a first install that stopped has none
+# (osapi-io/osapi-lab#163). An osapi uninstall with no --purge keeps that file,
+# but it removes the unit of the agent.
+- name: Check whether the VM has a complete install
   ansible.builtin.stat:
-    path: /etc/systemd/system/osapi-privileged.socket
-  register: lab_agent_broker
+    path: "{{ item }}"
+  loop:
+    - /var/lib/osapi/osapi.sha256
+    - /etc/systemd/system/osapi-agent.service
+  register: lab_agent_files
 
 - name: Keep whether the run installs the agent
   ansible.builtin.set_fact:
-    lab_agent_install: "{{ lab_agent_update | bool or not lab_agent_broker.stat.exists }}"
+    lab_agent_install: >-
+      {{ lab_agent_update | bool
+         or lab_agent_files.results | rejectattr('stat.exists') | list | length > 0 }}
 
 - name: List the behaviors of the build
   when: lab_agent_install
