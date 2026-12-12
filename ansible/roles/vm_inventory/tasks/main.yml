@@ -5,12 +5,22 @@
 # new binary or restarts also in vms_update or vms_restart. Each VM of a deploy
 # or a rebuild is also in vms_install, cloned again or not. Runs on the hub.
 
-# A VM of the run that just started gets its address in some seconds: the run
-# waits for it. Each other VM is running or not, and gets no wait.
+# tart ip gives the last address of a stopped VM too, so the state of the VM
+# comes first. A VM of a start gets 60 seconds to run and to get its address.
+# Each other VM runs or does not, and gets no wait.
 - name: Find each running VM's address
-  ansible.builtin.command: >-
-    tart ip lab-{{ item.name }}
-    --wait {{ 60 if item.name in (lab_targets | map(attribute='name')) and lab_mode == 'start' else 0 }}
+  vars:
+    vm_inventory_wait: "{{ 60 if item.name in (lab_targets | map(attribute='name')) and lab_mode == 'start' else 0 }}"
+  ansible.builtin.shell: |
+    set -uo pipefail
+    end=$((SECONDS + {{ vm_inventory_wait }}))
+    until tart get lab-{{ item.name }} --format json | grep -Eq '"Running" *: *true'; do
+      [ "$SECONDS" -lt "$end" ] || exit 1
+      sleep 1
+    done
+    tart ip lab-{{ item.name }} --wait {{ vm_inventory_wait }}
+  args:
+    executable: /bin/bash
   loop: "{{ lab_vms }}"
   loop_control:
     label: "{{ item.name }}"
