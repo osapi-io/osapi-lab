@@ -13,6 +13,14 @@ import? '.just/remote/ansible.just'
 md_site_dir := ""
 md_extra_excludes := "--exclude '.lab/**' --exclude '**/.venv/**'"
 
+# Holds this Mac awake until the shell of the recipe ends, also when somebody
+# kills it. A Mac that sleeps stops the run, and the run keeps the lock of the
+# lab (#171). Only for a recipe with a shebang: in any other, each line has its
+# own shell, so the hold ends at once. -s holds only on AC power. The
+# parentheses keep caffeinate out of the jobs that `wait` waits for. A machine
+# with no caffeinate runs nothing.
+awake := '( command -v caffeinate > /dev/null && caffeinate -i -s -w $$ > /dev/null 2>&1 & )'
+
 # --- Fetch ---
 
 # List the recipes
@@ -98,6 +106,7 @@ start *targets:
 _lab mode *targets:
     #!/usr/bin/env bash
     set -euo pipefail
+    {{ awake }}
     tags=() vms=() extra=()
     set -- {{ targets }}
     while [ $# -gt 0 ]; do
@@ -128,6 +137,7 @@ _lab mode *targets:
 int *vms:
     #!/usr/bin/env bash
     set -uo pipefail
+    {{ awake }}
     osapi="${LAB_OSAPI:-{{ justfile_directory() }}/../osapi}"
     vms="{{ vms }}"
     if [ -z "$vms" ]; then
@@ -243,6 +253,7 @@ logs *names:
 lock name *args:
     #!/usr/bin/env bash
     set -uo pipefail
+    {{ awake }}
     log=$(mktemp -t lab-lock)
     trap 'rm -f "$log"' EXIT
     until LAB_SESSION={{ quote(name) }} just ansible-run lock {{ args }} > "$log" 2>&1; do
@@ -262,6 +273,7 @@ unlock name *args:
 lab-session name cmd:
     #!/usr/bin/env bash
     set -uo pipefail
+    {{ awake }}
     just lock {{ quote(name) }} || exit 1
     trap 'just unlock {{ quote(name) }}' EXIT
     LAB_SESSION={{ quote(name) }} bash -c {{ quote(cmd) }}
