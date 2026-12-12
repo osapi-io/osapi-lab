@@ -3,12 +3,6 @@
 # when its binary, the config, the certificate, the NATS auth or the JetStream
 # key is not the one it started on, or in a restart. hub_host runs first.
 
-- name: Make the JetStream encryption key
-  ansible.builtin.command:
-    argv: "{{ lab_hub_cli + ['pki', 'key', 'create', '--name', 'jetstream'] }}"
-  args:
-    creates: "{{ lab_hub_state_abs }}/secrets/jetstream.key"
-
 # NATS in operator mode does not load the global account, and stops at start
 # when JetStream has state for it from a run before operator mode.
 - name: Remove the global account that NATS does not load
