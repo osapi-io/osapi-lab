@@ -145,8 +145,9 @@ int *vms:
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
-    # The timeout is the one of osapi's go-int workflow: the suite runs for
-    # more than go test's default of 10m.
+    # The suite runs for more than go test's default of 10m. With round 8 of
+    # osapi, each command goes through the root broker, and a VM of the lab
+    # needs more than the 20m of osapi's go-int workflow.
     # Each VM runs the suite one time for each client: the CLI, and the SDK,
     # which sends each request of the CLI through its typed method for the
     # operation, as osapi's go-int workflow does.
@@ -174,7 +175,7 @@ int *vms:
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
-                GOFLAGS=-timeout=20m mise exec -- just go-unit-int) > "$log" 2>&1; then
+                GOFLAGS=-timeout=30m mise exec -- just go-unit-int) > "$log" 2>&1; then
                 echo ok > "${log%.log}.result"
             else
                 echo fail > "${log%.log}.result"
