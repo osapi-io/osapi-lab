@@ -145,9 +145,8 @@ int *vms:
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
-    # The suite runs for more than go test's default of 10m. With round 8 of
-    # osapi, each command goes through the root broker, and a VM of the lab
-    # needs more than the 20m of osapi's go-int workflow.
+    # The suite needs about 21 minutes on a VM of the lab: more than go test's
+    # default of 10m, and than the 20m of osapi's go-int workflow.
     # Each VM runs the suite one time for each client: the CLI, and the SDK,
     # which sends each request of the CLI through its typed method for the
     # operation, as osapi's go-int workflow does.
