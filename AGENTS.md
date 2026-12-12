@@ -49,6 +49,10 @@ that acts, and each caller that `lab_mcp_acting` of `inventory.yml` names. When
 a workflow of the lab is slow, or when you run commands because no tool does the
 work, record it with its `feedback` tool. CONTRIBUTING tells how to connect.
 
+`teardown` only asks to remove the lab. It runs after a person that
+`lab_mcp_owners` names calls `approve`. The list is empty by default, and then
+the server refuses the request. Never call `approve`: it is for a person.
+
 `just firewall-sudoers` changes the sudo rules of this machine, and asks for the
 sudo password. Give it to the person to run. When `just mcp` says that sudo
 refused the admit, tell the person, and do not run `socketfilterfw` yourself.

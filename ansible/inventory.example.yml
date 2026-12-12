@@ -22,6 +22,13 @@ all:
     #   - node: laptop
     #     login: alice@example.com
 
+    # The callers of the tailnet that approve a teardown that an agent asks
+    # for. With no list, nobody can ask for one, and only a person runs
+    # `just teardown`. A process of the machine of `just mcp` never may.
+    # lab_mcp_owners:
+    #   - node: phone
+    #     login: alice@example.com
+
   children:
     hub:
       hosts:
