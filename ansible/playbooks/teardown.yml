@@ -103,16 +103,6 @@
   hosts: localhost
   gather_facts: false
   tasks:
-    # The remote agent's join and its NATS user belong to the hub's operator,
-    # which the teardown removed.
-    - name: Remove the remote agent's join
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "{{ lab_state }}/remote-agent"
-        - "{{ lab_state }}/config/agent-remote.yaml"
-
     # In a worktree this removes the link, not the .lab of the main checkout.
     - name: Remove .lab
       when: lab_teardown_local | default(false) | bool

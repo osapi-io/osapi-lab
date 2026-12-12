@@ -1,7 +1,8 @@
 ---
 # Checks the VMs of lab_only after `just int`, as lab.yml checks them after a
-# change. Changes nothing, so it takes no lock. A VM that is not running is not
-# checked: its suite fails.
+# change. Changes nothing, so it takes no lock. A VM that is not running gets no
+# check. When that VM is debian-lts, vm_inventory stops the run, and no VM gets
+# one. `just int` fails in each case, because the suite of the VM fails.
 - name: Find the running VMs
   hosts: hub
   gather_facts: true
