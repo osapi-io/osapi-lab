@@ -5,7 +5,10 @@
     state: directory
     mode: "0700"
 
+# The file has the admin token and the signing keys, so a run with --diff does
+# not print it.
 - name: Render the client config
+  diff: false
   ansible.builtin.template:
     src: cli.yaml.j2
     dest: "{{ lab_state }}/config/cli.yaml"
