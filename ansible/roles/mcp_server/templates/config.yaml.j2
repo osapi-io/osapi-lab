@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+lab:
+  dir: {{ lab_state | dirname }}
+server:
+  port: {{ mcp_server_port }}
+# The callers of the tailnet that may use a tool that changes the lab, from
+# inventory.yml. A process of this machine always may.
+callers:
+  acting: {{ lab_mcp_acting | default([]) | to_json }}
+# Each call of a tool is a trace in the Jaeger of the lab. The trace_id of the
+# audit line finds it.
+telemetry:
+  tracing:
+    otlp_endpoint: {{ lab_hub_addr }}:{{ lab_tracing_otlp_port }}
+    tls:
+      enabled: true
