@@ -279,7 +279,9 @@ lab-session name cmd:
     set -uo pipefail
     {{ awake }}
     just lock {{ quote(name) }} || exit 1
-    trap 'just unlock {{ quote(name) }}' EXIT
+    # A command, such as ssh, can leave stdin, stdout and stderr non-blocking.
+    # Ansible refuses each one, and the session would keep the lab.
+    trap 'just unlock {{ quote(name) }} < /dev/null 2>&1 | cat' EXIT
     LAB_SESSION={{ quote(name) }} bash -c {{ quote(cmd) }}
 
 # Install osapi-mcp, admit it through the firewall, and run it under launchd on this machine; tell when a peer cannot reach it
