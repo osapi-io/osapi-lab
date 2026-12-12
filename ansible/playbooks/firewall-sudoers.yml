@@ -9,6 +9,6 @@
   roles:
     - role: firewall_sudoers
       vars:
-        # The same real path that the mcp_server role admits.
+        # The same path that the mcp_server role admits.
         firewall_sudoers_apps:
-          - "{{ lab_state | realpath }}/bin/osapi-mcp"
+          - "{{ lab_state }}/bin/osapi-mcp"
