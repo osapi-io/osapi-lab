@@ -33,6 +33,10 @@
           The run has {{ lab_mode }} and {{ lab_only_vms | join(', ') or 'each VM' }}.
         quiet: true
 
+    - name: Keep the time that the run started
+      ansible.builtin.set_fact:
+        lab_run_started: "{{ now().timestamp() | int }}"
+
 - name: Build
   hosts: localhost
   connection: local
@@ -215,6 +219,17 @@
   roles:
     - role: fleet_ready
       when: lab_mode != 'stop'
+
+- name: Check the VMs
+  hosts: vms
+  gather_facts: false
+  become: true
+  tags: [vms]
+  roles:
+    - role: vm_check
+      vars:
+        vm_check_since: "{{ hostvars['localhost'].lab_run_started }}"
+      when: lab_mode != 'stop' and inventory_hostname in (lab_targets | map(attribute='name'))
 
 # No connection: local here: it would also apply to the tasks that the client
 # role delegates to the hub. The implicit localhost runs locally anyway.

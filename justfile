@@ -193,6 +193,7 @@ int *vms:
         exit 130
     }
     pids=()
+    started=$(date +%s)
     trap stop INT TERM
     for vm in $vms; do
         for client in $clients; do rm -f ".lab/int/$vm-$client.result"; done
@@ -214,6 +215,15 @@ int *vms:
             fi
         done
     done
+    # A suite can pass on a VM that it broke, so each VM is checked after it.
+    log=.lab/int/vm-check.log
+    if just ansible-run vm-check -e "lab_only=$(echo $vms | tr ' ' ,)" -e "vm_check_since=$started" > "$log" 2>&1; then
+        echo "   ok    vm-check  $log"
+    else
+        echo "   FAIL  vm-check  $log"
+        sed -n '/^TASK \[vm_check/,/^PLAY RECAP/p' "$log"
+        failed+=(vm-check)
+    fi
     echo "took $((SECONDS / 60))m$((SECONDS % 60))s"
     if [ ${#failed[@]} -gt 0 ]; then
         echo "failed: ${failed[*]}"
