@@ -15,6 +15,13 @@ all:
     # name. The VMs do not use it; they reach the hub on the vmnet bridge.
     lab_hub_addr: hub.example.ts.net
 
+    # The callers of the tailnet that may use a tool of osapi-mcp that changes
+    # the lab, such as bump. Each entry has a node and its login, or tags. With
+    # no list, only a process of the machine of `just mcp` may.
+    # lab_mcp_acting:
+    #   - node: laptop
+    #     login: alice@example.com
+
   children:
     hub:
       hosts:

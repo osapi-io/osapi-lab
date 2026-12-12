@@ -1,7 +1,7 @@
 ---
 # Installs osapi-mcp at mcp_server_version, runs it under launchd on this
 # machine, and checks that a peer of the tailnet reaches it. It restarts the
-# server when its binary changed.
+# server when its binary or its config changed.
 
 - name: Make the directory of the server
   ansible.builtin.file:
@@ -44,6 +44,12 @@
 
 # The server outlives the run, so it reads the checkout that has the real .lab,
 # not a worktree.
+- name: Write the config of the server
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ mcp_server_config }}"
+    mode: "0600"
+
 - name: Run the server under launchd
   ansible.builtin.include_role:
     name: launchd
@@ -52,16 +58,15 @@
     launchd_program_arguments:
       - "{{ mcp_server_bin }}"
       - serve
-      - --lab-dir
-      - "{{ lab_state | dirname }}"
-      - --port
-      - "{{ mcp_server_port | string }}"
+      - --config
+      - "{{ mcp_server_config }}"
     launchd_working_directory: "{{ lab_state | dirname }}"
     launchd_log: "{{ mcp_server_log }}"
     launchd_environment:
       PATH: "{{ mcp_server_path }}"
     launchd_inputs:
       - "{{ mcp_server_bin }}"
+      - "{{ mcp_server_config }}"
     launchd_inputs_record: "{{ lab_state }}/mcp/server.inputs"
 
 # The server logs each address when it starts. The last IPv4 tailnet address
