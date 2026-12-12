@@ -106,13 +106,14 @@ locals {
   # - no unattended-upgrades on Ubuntu and Debian. A VM gets its packages when
   #   the image is baked, and unattended-upgrades holds the dpkg lock after
   #   boot, so the package write examples fail with exit status 100.
+  # - no /var/tmp/zypp.tmp from the openSUSE image: it has no SELinux label, and each download keeps that.
   # The agent reports a behavior's program that the image lacks as
   # missing_programs, and the integration test TestPrograms fails on it.
   install_packages = {
     ubuntu   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony apparmor-utils", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
     debian   = ["apt-get update -q", "DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io chrony apparmor-utils", "DEBIAN_FRONTEND=noninteractive apt-get purge -y -q unattended-upgrades"]
     fedora   = ["dnf install -y -q moby-engine chrony policycoreutils"]
-    opensuse = ["zypper --non-interactive --quiet install --no-recommends docker chrony policycoreutils"]
+    opensuse = ["rm -rf /var/tmp/zypp.tmp", "zypper --non-interactive --quiet install --no-recommends docker chrony policycoreutils"]
   }
 
   # Fedora and openSUSE have no provider of their own, so their agents run the
@@ -133,10 +134,11 @@ locals {
   # each VM, and the vm_check role checks it.
   apparmor = ["systemctl enable apparmor.service"]
   selinux  = ["sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config"]
+  # The image of Fedora ships /boot/lost+found with no SELinux label.
   security_module = {
     ubuntu   = local.apparmor
     debian   = local.apparmor
-    fedora   = local.selinux
+    fedora   = concat(local.selinux, ["restorecon /boot/lost+found"])
     opensuse = local.selinux
   }
 

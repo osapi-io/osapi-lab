@@ -33,8 +33,6 @@
 # osapi meets SELinux and AppArmor on its hosts, so the lab tests it under both.
 # A VM that does not enforce hides each denial (osapi-io/osapi-lab#121).
 - name: Check that the security module of the VM enforces
-  vars:
-    vm_check_module: "{{ (lab_vms | selectattr('name', 'equalto', inventory_hostname) | first).security_module }}"
   ansible.builtin.shell: |
     set -uo pipefail
     case {{ vm_check_module | quote }} in
@@ -53,4 +51,23 @@
   register: vm_check_security
   changed_when: false
   failed_when: vm_check_security.rc != 0 or vm_check_security.stdout | length > 0
+  check_mode: false
+
+# The kernel gives a file with no label, or with a label that the policy does
+# not know, the type unlabeled_t. The policy of the agent must not allow that
+# type: a read of the file makes a record in complain mode, and fails when the
+# policy enforces (osapi-io/osapi-lab#167). The check reads each file of the
+# local file systems, so it has each path that the agent reads.
+- name: Check that each file has an SELinux label
+  when: vm_check_module == 'selinux'
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd /
+    mounts=$(findmnt -rno TARGET -t xfs,btrfs,ext4)
+    find $mounts -xdev -ignore_readdir_race -context '*:unlabeled_t:*' -printf 'no SELinux label: %p\n'
+  args:
+    executable: /bin/bash
+  register: vm_check_labels
+  changed_when: false
+  failed_when: vm_check_labels.rc != 0 or vm_check_labels.stdout | length > 0
   check_mode: false
