@@ -82,8 +82,8 @@ controller:
 nats:
   server:
     # Every interface, because the Tart VMs reach the hub on the vmnet bridge
-    # and remote agents over Tailscale. Operator mode refuses any connection
-    # without a user JWT that osapi's account signed.
+    # and the nats CLI of a person over Tailscale. Operator mode refuses any
+    # connection without a user JWT that osapi's account signed.
     host: 0.0.0.0
     port: {{ lab_nats_port }}
     url: {{ lab_nats_url }}
