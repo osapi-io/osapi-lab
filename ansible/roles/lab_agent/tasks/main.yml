@@ -44,7 +44,9 @@
   changed_when: false
 
 # Each behavior is in the enabled list, so the lab tests each one through the
-# broker, as CI does.
+# broker, as CI does. The install reports what it changed. It gives osapi the
+# config of the image, which root wrote, and it restarts the agent when the
+# binary, the config or a unit changed.
 - name: Install the agent and the root broker
   when: lab_agent_install
   ansible.builtin.command:
@@ -55,63 +57,8 @@
       - --privileged
       - "{{ (lab_agent_behaviors.stdout | from_json)['items'] | map(attribute='name') | join(',') }}"
       - --json
-  changed_when: true
-
-# The image wrote the config as root, before the user osapi was there. The
-# install keeps it as it is, so the agent gets it here.
-- name: Give the lab's config to the agent
-  when: lab_agent_install
-  ansible.builtin.file:
-    path: /etc/osapi/osapi.yaml
-    owner: osapi
-    group: osapi
-    mode: "0600"
-
-# A VM that upgrades in place keeps its keys where its old agent had them: a
-# root agent in /etc/osapi/pki/agent, and an earlier osapi agent in
-# /var/lib/osapi/pki, with its pending changes in /var/lib/osapi/pending. The
-# keys move to the key directory of the install, over the keys that the new
-# agent made before the config came back: the controller admitted the old
-# ones. Then osapi gets each file of its state directory, and the key directory
-# keeps the group osapi-admin. Root keeps /var/lib/osapi, which the install
-# gave back to root.
-- name: Give the agent's state to osapi
-  when: lab_agent_install
-  ansible.builtin.shell: |
-    set -euo pipefail
-    state=/var/lib/osapi/agent
-    if [ -d /etc/osapi/pki/agent ]; then
-      cp -a /etc/osapi/pki/agent/. "$state/pki/"
-      rm -rf /etc/osapi/pki/agent
-      rmdir /etc/osapi/pki 2>/dev/null || true
-    fi
-    for dir in pki pending; do
-      if [ -d "/var/lib/osapi/$dir" ] && [ ! -L "/var/lib/osapi/$dir" ]; then
-        mkdir -p "$state/$dir"
-        cp -a "/var/lib/osapi/$dir/." "$state/$dir/"
-        rm -rf "/var/lib/osapi/$dir"
-      fi
-    done
-    # The join record names its creds file by the path of the old directory.
-    if [ -f "$state/pki/nats-join.json" ]; then
-      sed -i -e "s#/etc/osapi/pki/agent/#$state/pki/#g" \
-        -e "s#/var/lib/osapi/pki/#$state/pki/#g" "$state/pki/nats-join.json"
-    fi
-    chown -R osapi:osapi "$state"
-    chgrp -R osapi-admin "$state/pki"
-    chmod 2750 "$state/pki"
-  args:
-    executable: /bin/bash
-  changed_when: true
-
-# The agent pings on an ICMP datagram socket, which needs its group in
-# net.ipv4.ping_group_range. osapi install widens the range when it does not
-# hold that group: Ubuntu keeps the kernel default, which
-# holds no group. Thus the old file of the image is not needed.
-- name: Remove the ping range of the old image
-  ansible.builtin.file:
-    path: /etc/sysctl.d/90-osapi-ping.conf
-    state: absent
+  register: lab_agent_installed
+  changed_when: lab_agent_installed.rc == 0 and (lab_agent_installed.stdout | from_json).changed
 
 # The copy renamed a new file over the binary, so an agent that started before
 # it runs a file that is gone. This finds it also when a run broke after the
@@ -129,7 +76,7 @@
   check_mode: false
 
 - name: Restart the agent
-  when: lab_agent_restart | bool or lab_agent_install or 'replaced' in lab_agent_exe.stdout
+  when: lab_agent_restart | bool or 'replaced' in lab_agent_exe.stdout
   ansible.builtin.systemd_service:
     name: osapi-agent
     state: restarted
@@ -139,4 +86,6 @@
 # fleet_ready waits for a new process of each agent that started again.
 - name: Keep whether the agent starts again
   ansible.builtin.set_fact:
-    lab_agent_started_again: "{{ lab_agent_restarted is changed }}"
+    lab_agent_started_again: >-
+      {{ lab_agent_restarted is changed
+         or 'osapi-agent' in (lab_agent_installed.stdout | default('{}') | from_json).restarted | default([]) }}
