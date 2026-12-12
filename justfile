@@ -163,11 +163,15 @@ int *vms:
     # The VMs run at the same time. The clients of one VM run in sequence,
     # because they write the same host. Each run writes its result next to
     # its log.
+    # OSAPI_INTEGRATION_HOST_SHELL is how the suite reaches the VM as a user
+    # with passwordless sudo, as just ssh does: the report of verify reads the
+    # records of the agent's policy on the VM through it.
     chain() {
         local vm=$1 client log
         for client in $clients; do
             log="$logs/$vm-$client.log"
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/cli.yaml \
+                OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
                 GOFLAGS=-timeout=20m mise exec -- just go-unit-int) > "$log" 2>&1; then
