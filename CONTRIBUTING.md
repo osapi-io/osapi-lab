@@ -14,10 +14,11 @@ Thank you for your contribution to osapi-lab.
   difference.
 - **Examine the work that exists.** Look for a pull request or an issue about
   the change. If you find one, use what it says in your work.
-- **Backward compatibility.** Make sure that your change does not stop a program
-  that uses osapi-lab. A change that keeps compatibility is more likely to
-  merge. If your change cannot keep it, open an issue first. Then the
-  maintainers can discuss the API change before you do the work.
+- **No backward compatibility.** When a change makes something old or
+  inconsistent, change it or delete it everywhere, in the same change. Do not
+  add a deprecated flag, a field for old callers, or a shim for an old setup.
+  For a change to the API, open an issue first. Then the maintainers can discuss
+  it before you do the work.
 
 ## Prerequisites
 
@@ -46,8 +47,9 @@ one.
 ### Coding agents
 
 This repository works with any coding agent that reads `AGENTS.md`. `CLAUDE.md`
-only points to `AGENTS.md`. Prepare your agent as its documentation tells you.
-This repository does not need a plugin or an extension.
+points to `AGENTS.md` and to the osapi-io constitution. Prepare your agent as
+its documentation tells you. This repository does not need a plugin or an
+extension.
 
 ## Run the lab
 
@@ -280,7 +282,8 @@ If a person must give a value for a new setting, put the setting in
 
 ### Check a change
 
-`just test` runs all the checks:
+`just ready` formats the markdown, the justfiles, the roles and playbooks, and
+the Packer templates. After it, run `just test`, which runs all the checks:
 
 - the format of the markdown and the justfiles
 - the `production` profile of ansible-lint, which parses every playbook
@@ -297,7 +300,8 @@ and no VMs. Thus also run the change on a lab:
 The second run of a playbook must report `changed=0`. Then make sure that the
 lab is in good condition. [Read `just list`](#read-just-list) tells how.
 `just ansible-run <name> --check --diff` shows what a run will change. It
-changes nothing. In the pull request, tell what you ran.
+changes nothing. In the pull request, tell which recipes you ran on a hub. If
+nobody ran a recipe, nobody checked it.
 
 Do not commit a file under `.lab/` or `ansible/inventory.yml`. They hold secrets
 and machine names. Git ignores them.
@@ -318,12 +322,11 @@ requires.
 
 ## Before you commit
 
-Run `just ready` before you commit. It formats the markdown, the justfiles, the
-roles and playbooks, and the Packer templates. Then run `just test`:
+Run `just ready` before you commit. It corrects what a tool can correct, such as
+the format of each file:
 
 ```bash
 just ready
-just test
 ```
 
 ## Branches
@@ -361,8 +364,6 @@ a few. Use squash and rebase to combine commits.
 - **Links to issues and pull requests.** Link to related issues and pull
   requests. Tell how your change is different from that work, or how it adds to
   it.
-- **What you ran on a hub.** Tell which recipes you ran on a hub. If nobody ran
-  a recipe, nobody checked it.
 - **Examples.** Add examples or screenshots that show the effect of your change.
 - **Checks.** A pull request merges only when each check that branch protection
   requires passes. `.github/repos.json` names them.
