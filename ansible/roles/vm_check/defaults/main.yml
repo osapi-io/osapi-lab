@@ -1,0 +1,3 @@
+---
+# The security module that lab_vms declares for the VM: selinux or apparmor.
+vm_check_module: "{{ (lab_vms | selectattr('name', 'equalto', inventory_hostname) | first).security_module }}"
