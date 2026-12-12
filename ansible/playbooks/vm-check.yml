@@ -1,0 +1,20 @@
+---
+# Checks the VMs of lab_only after `just int`, as lab.yml checks them after a
+# change. Changes nothing, so it takes no lock. A VM that is not running is not
+# checked: its suite fails.
+- name: Find the running VMs
+  hosts: hub
+  gather_facts: true
+  gather_subset: [min]
+  environment:
+    PATH: "{{ lab_hub_path }}"
+  roles:
+    - vm_inventory
+
+- name: Check the VMs
+  hosts: vms
+  gather_facts: false
+  become: true
+  roles:
+    - role: vm_check
+      when: inventory_hostname in (lab_targets | map(attribute='name'))

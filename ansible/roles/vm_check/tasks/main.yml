@@ -1,0 +1,31 @@
+---
+# Checks a running VM for a fault that its agent does not show: the agent is
+# Ready, and the suite of `just int` passes. Each line that a check prints is a
+# fault of the VM that the task fails on. Changes nothing.
+#
+# vm_check_since is the Unix time that the run started, required.
+
+# Ubuntu and Debian configure their links with netplan and systemd-networkd. A
+# networkd that cannot read the files of netplan drops the link to unmanaged,
+# but the link keeps its address from DHCP until the lease ends
+# (osapi-io/osapi-lab#123). Only a link with a device is checked: netplan does
+# not configure lo or the bridge of Docker, and networkd leaves them unmanaged.
+# Fedora and openSUSE have no netplan, because NetworkManager has their links.
+- name: Check that networkd manages the links of netplan
+  ansible.builtin.shell: |
+    set -euo pipefail
+    [ -d /etc/netplan ] || exit 0
+    cd /
+    for device in /sys/class/net/*/device; do
+      link=$(basename "$(dirname "$device")")
+      networkctl list --no-legend "$link" | awk '$5 == "unmanaged" {print "unmanaged link: " $2}'
+    done
+    runuser -u systemd-network -- \
+      find /run/systemd/network -type f ! -readable -printf 'networkd cannot read: %p\n'
+    journalctl -q -u systemd-networkd --since "@{{ vm_check_since }}" | awk '/Permission denied/'
+  args:
+    executable: /bin/bash
+  register: vm_check_networkd
+  changed_when: false
+  failed_when: vm_check_networkd.rc != 0 or vm_check_networkd.stdout | length > 0
+  check_mode: false
