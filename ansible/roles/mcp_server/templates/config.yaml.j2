@@ -4,9 +4,11 @@ lab:
 server:
   port: {{ mcp_server_port }}
 # The callers of the tailnet that may use a tool that changes the lab, from
-# inventory.yml. A process of this machine always may.
+# inventory.yml. A process of this machine always may. The owners approve a
+# teardown. With no owner, nobody can ask for one.
 callers:
   acting: {{ lab_mcp_acting | default([]) | to_json }}
+  owners: {{ lab_mcp_owners | default([]) | to_json }}
 # Each call of a tool is a trace in the Jaeger of the lab. The trace_id of the
 # audit line finds it.
 telemetry:
