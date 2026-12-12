@@ -60,9 +60,12 @@ lab_vms_in_scope: "{{ 'all' in ansible_run_tags or 'vms' in ansible_run_tags }}"
 # platform; anything else gets IGNORE_LINUX so the agent starts at all.
 lab_debian_family: [ubuntu, debian]
 
-# The repository root and its gitignored state, on the machine running Ansible.
+# The checkout of the run and its gitignored state, on the machine running
+# Ansible. The .lab of a git worktree is a link to the .lab of the main
+# checkout. Its real path goes into the files of the lab, because a path in the
+# worktree is gone when the worktree is (osapi-io/osapi-lab#135).
 lab_root: "{{ playbook_dir | dirname | dirname }}"
-lab_state: "{{ lab_root }}/.lab"
+lab_state: "{{ (lab_root ~ '/.lab') | realpath }}"
 lab_ssh_key: "{{ lab_state }}/ssh/id_ed25519"
 
 # The account the Cirrus Labs base images ship with, and that the seed of a
