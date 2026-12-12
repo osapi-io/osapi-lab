@@ -123,7 +123,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab and each other Ready agent, such as the Mac of `just agent`, or the agents named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. LAB_OSAPI names the osapi checkout (../osapi), and LAB_INT_CLIENTS the clients (cli sdk)
+# Run osapi's integration suite against each VM of the lab and each other Ready agent, such as the Mac of `just agent`, or the agents named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -141,7 +141,8 @@ int *vms:
             vms="$vms $others"
         fi
     fi
-    mkdir -p .lab/int
+    logs="${LAB_INT_DIR:-.lab/int}"
+    mkdir -p "$logs"
     # The timeout is the one of osapi's go-int workflow: the suite runs for
     # more than go test's default of 10m.
     # Each VM runs the suite one time for each client: the CLI, and the SDK,
@@ -152,9 +153,9 @@ int *vms:
     # finds both in the build cache, and a build error shows one time.
     echo "== build"
     if ! (cd "$osapi" && mise exec -- go build -o /dev/null . &&
-        mise exec -- go test -tags integration -c -o /dev/null ./test/integration) > .lab/int/build.log 2>&1; then
-        echo "   FAIL  .lab/int/build.log"
-        tail -20 .lab/int/build.log
+        mise exec -- go test -tags integration -c -o /dev/null ./test/integration) > "$logs/build.log" 2>&1; then
+        echo "   FAIL  $logs/build.log"
+        tail -20 "$logs/build.log"
         exit 1
     fi
     # The VMs run at the same time. The clients of one VM run in sequence,
@@ -163,7 +164,7 @@ int *vms:
     chain() {
         local vm=$1 client log
         for client in $clients; do
-            log=".lab/int/$vm-$client.log"
+            log="$logs/$vm-$client.log"
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/cli.yaml \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
@@ -196,16 +197,16 @@ int *vms:
     started=$(date +%s)
     trap stop INT TERM
     for vm in $vms; do
-        for client in $clients; do rm -f ".lab/int/$vm-$client.result"; done
+        for client in $clients; do rm -f "$logs/$vm-$client.result"; done
         chain "$vm" &
         pids+=($!)
-        echo "== $vm started: .lab/int/$vm-<client>.log"
+        echo "== $vm started: $logs/$vm-<client>.log"
     done
     wait
     failed=()
     for vm in $vms; do
         for client in $clients; do
-            log=".lab/int/$vm-$client.log"
+            log="$logs/$vm-$client.log"
             if [ "$(cat "${log%.log}.result" 2>/dev/null)" = ok ]; then
                 echo "   ok    $vm ($client)  $log"
             else
@@ -216,7 +217,7 @@ int *vms:
         done
     done
     # A suite can pass on a VM that it broke, so each VM is checked after it.
-    log=.lab/int/vm-check.log
+    log="$logs/vm-check.log"
     if just ansible-run vm-check -e "lab_only=$(echo $vms | tr ' ' ,)" -e "vm_check_since=$started" > "$log" 2>&1; then
         echo "   ok    vm-check  $log"
     else
