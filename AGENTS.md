@@ -41,10 +41,13 @@ The recipes run Ansible through `uv`, so the version is the one that
 ## The MCP server
 
 When [osapi-mcp](https://github.com/osapi-io/osapi-mcp) runs, use its tools in
-place of recipes and text output: `lab_status`, `int_summary`, `denials` and
-`pr_status`. When a workflow of the lab is slow, or when you run commands
-because no tool does the work, record it with its `feedback` tool. CONTRIBUTING
-tells how to connect.
+place of recipes and text output. These tools read: `lab_status`, `int_summary`,
+`run_status`, `denials` and `pr_status`. These tools act: `lab_session` takes
+and gives back the lab, `bump` and `int` start the recipe, and `vm_exec` runs
+one command on a VM. Only a process of the machine of the server can use a tool
+that acts, and each caller that `lab_mcp_acting` of `inventory.yml` names. When
+a workflow of the lab is slow, or when you run commands because no tool does the
+work, record it with its `feedback` tool. CONTRIBUTING tells how to connect.
 
 `just firewall-sudoers` changes the sudo rules of this machine, and asks for the
 sudo password. Give it to the person to run. When `just mcp` says that sudo
