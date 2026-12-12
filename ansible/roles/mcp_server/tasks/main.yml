@@ -42,6 +42,8 @@
     firewall_admit_always: true
     firewall_required: false
 
+# The server outlives the run, so it reads the checkout that has the real .lab,
+# not a worktree.
 - name: Run the server under launchd
   ansible.builtin.include_role:
     name: launchd
@@ -51,10 +53,10 @@
       - "{{ mcp_server_bin }}"
       - serve
       - --lab-dir
-      - "{{ lab_root }}"
+      - "{{ lab_state | dirname }}"
       - --port
       - "{{ mcp_server_port | string }}"
-    launchd_working_directory: "{{ lab_root }}"
+    launchd_working_directory: "{{ lab_state | dirname }}"
     launchd_log: "{{ mcp_server_log }}"
     launchd_environment:
       PATH: "{{ mcp_server_path }}"

@@ -113,8 +113,9 @@
         - "{{ lab_state }}/remote-agent"
         - "{{ lab_state }}/config/agent-remote.yaml"
 
+    # In a worktree this removes the link, not the .lab of the main checkout.
     - name: Remove .lab
       when: lab_teardown_local | default(false) | bool
       ansible.builtin.file:
-        path: "{{ lab_state }}"
+        path: "{{ lab_root }}/.lab"
         state: absent
