@@ -97,8 +97,9 @@ nats:
       enabled: true
       cert_file: {{ hub_state }}/tls/api.crt
       key_file: {{ hub_state }}/tls/api.key
-    # Each stream and bucket in store_dir is encrypted with this key. The hub
-    # role makes it with osapi pki key create --name jetstream, one time.
+    # Each stream and bucket in store_dir is encrypted with this key. NATS
+    # makes it at its first start, while the store has no stream
+    # (osapi-io/osapi#2068). The hub_host role makes its directory.
     jetstream:
       key_file: {{ hub_state }}/secrets/jetstream.key
     auth:
