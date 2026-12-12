@@ -1,7 +1,7 @@
 # Claude Code
 
-@AGENTS.md holds all the rules for agents: how to run tools, why the lab is real
-machines, and what an agent must not print. This file exists so that Claude Code
-finds those rules.
+The guidance for agents is in [AGENTS.md](AGENTS.md). The rules are in the
+[osapi-io constitution](https://github.com/osapi-io/specs/blob/main/CONSTITUTION.md).
+This file exists so that Claude Code finds them.
 
 @AGENTS.md
