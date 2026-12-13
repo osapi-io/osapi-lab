@@ -134,11 +134,12 @@ locals {
   # each VM, and the vm_check role checks it.
   apparmor = ["systemctl enable apparmor.service"]
   selinux  = ["sed -i 's/^SELINUX=.*/SELINUX=enforcing/' /etc/selinux/config"]
-  # The image of Fedora ships /boot/lost+found with no SELinux label.
+  # The image of Fedora ships /boot/lost+found with no SELinux label, and / with
+  # mode 0775. The filesystem package of Fedora gives / the mode 0555.
   security_module = {
     ubuntu   = local.apparmor
     debian   = local.apparmor
-    fedora   = concat(local.selinux, ["restorecon -i /boot/lost+found"])
+    fedora   = concat(local.selinux, ["restorecon -i /boot/lost+found", "chmod 0555 /"])
     opensuse = local.selinux
   }
 
