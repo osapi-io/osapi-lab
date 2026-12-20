@@ -28,10 +28,11 @@ them, as an operator does. You do all of it from your own machine.
 
 ## 🚀 Usage
 
-A Mac is the hub. The hub runs Tart VMs and Jaeger. `hub-1` runs the NATS server
-and the controller of osapi. There is one more VM for each Linux distribution.
-Each VM runs an agent. Your machine builds osapi and controls all the other
-machines over SSH. The hub does not need a checkout of this repository.
+A Mac is the hub. The hub runs Tart VMs and Jaeger. The VM `controller-1` runs
+the NATS server, the controller and an agent of osapi. There is one more VM for
+each Linux distribution, which runs only an agent. Your machine builds osapi and
+controls all the other machines over SSH. The hub does not need a checkout of
+this repository.
 
 ```
         your machine                          Mac (hub)
@@ -39,10 +40,10 @@ machines over SSH. The hub does not need a checkout of this repository.
    │ Ansible, osapi client│─────────►│ Tart, Packer, Jaeger :4317│
    └──────────┬───────────┘          └─────────────▲─────────────┘
               │ the API :8080                      │ traces
-    ┌─────────▼──────────────────────────────────────────────────┐
-    │ hub-1   ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts│  Tart VMs, one agent each
-    └────────────────────────────────────────────────────────────┘
-      NATS :4222 and the controller on hub-1
+    ┌─────────▼─────────────────────────────────────────────────────────┐
+    │ controller-1  ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts│  Tart VMs, one agent each
+    └───────────────────────────────────────────────────────────────────┘
+      NATS :4222 and the controller on controller-1
 ```
 
 Each machine is on one Tailscale network, the tailnet. A VM is there as
@@ -60,8 +61,8 @@ An admin of the tailnet does these steps one time, before the first deploy:
    VMs send traces to Jaeger, and the controller reads them. Your machine and
    the hub must reach `tag:osapi-lab`. The default grant permits all of this.
 
-3. In DNS, turn on MagicDNS and HTTPS certificates. `hub-1` gets its certificate
-   with `tailscale cert`.
+3. In DNS, turn on MagicDNS and HTTPS certificates. `controller-1` gets its
+   certificate with `tailscale cert`.
 
 4. In Settings, then Keys, generate an auth key. Make it reusable and ephemeral,
    with the tag `tag:osapi-lab` and the longest expiration, 90 days.

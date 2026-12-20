@@ -103,7 +103,7 @@ it.
 | Bake each image again and replace each VM       | `just rebuild`                     | everything   |
 | Restart the processes, with no build            | `just restart`                     | hub and VMs  |
 | Stop processes and VMs, and start them again    | `just stop`, `just start`          | hub and VMs  |
-| Run osapi's suite on each VM but `hub-1`        | `just int`, `just int ubuntu-1`    | the agents   |
+| Run osapi's suite on each VM but `controller-1` | `just int`, `just int ubuntu-1`    | the agents   |
 | Run one test of the suite, such as to fix it    | `LAB_INT_RUN=<regexp> just int`    | the agents   |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`        | this machine |
 | Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`            | this machine |
@@ -113,21 +113,25 @@ Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
 clone of its new image when your osapi checkout or `packer/` changed, and
 `rebuild` replaces each VM. You then lose all changes inside the VMs.
 
-`hub-1` and `debian-lts` are the exceptions. They have `upgrade_in_place: true`
-in `ansible/group_vars/all.yml`. `deploy` does not replace them. It updates
-osapi on them, and waits until each agent is `Ready`. The run fails if the agent
-does not come back. Thus `debian-lts` keeps its machine ID, its consumers and
-its job history, as a host that an operator upgrades. Its `IMAGE` in `just list`
-stays the image of its first clone, and its `OSAPI` is the last build.
-`just rebuild` replaces it, and its history starts again.
+`controller-1`, which runs NATS, the controller and an agent, and `debian-lts`
+are the exceptions. They have `upgrade_in_place: true` in
+`ansible/group_vars/all.yml`. `deploy` does not replace them. It updates osapi
+on them, and waits until each agent is `Ready`. The run fails if the agent does
+not come back. Thus `debian-lts` keeps its machine ID, its consumers and its job
+history, as a host that an operator upgrades. Its `IMAGE` in `just list` stays
+the image of its first clone, and its `OSAPI` is the last build. `just rebuild`
+replaces it, and its history starts again.
 
 `just restart`, `just stop` and `just start` do not use the cluster file.
 `start` also joins a VM to the tailnet again, because Tailscale removes a VM
 that was stopped for an hour.
 
-`hub-1` has the NATS operator, the keys and the jobs of the lab. Thus
-`just rebuild` does not replace it. `just rebuild hub-1` makes a new cluster,
-and replaces each other VM too, because each agent must join again.
+`controller-1` has the NATS operator, the keys and the jobs of the lab. Thus
+`just rebuild` does not replace it. `just rebuild controller-1` makes a new
+cluster, and replaces each other VM too, because each agent must join again. It
+also removes each VM that `lab_vms` of `ansible/group_vars/all.yml` does not
+name, such as the old VM after you change a name. `deploy` refuses to run when
+the lab has VMs and no `controller-1`, and names this command.
 
 If the checkout and `packer/` did not change, `deploy` changes nothing. `just`
 with no arguments lists all the recipes, not only these.
@@ -187,16 +191,16 @@ tells what each tool reads.
 With no target, a recipe does its work on each part of the lab. A target limits
 it to that part:
 
-| Target       | The part                                    |
-| ------------ | ------------------------------------------- |
-| `nats`       | the NATS server on `hub-1`                  |
-| `controller` | the controller on `hub-1`, with the API     |
-| `ui`         | the controller, because osapi embeds the UI |
-| `jaeger`     | the trace collector on the hub              |
-| `hub`        | `nats`, `controller` and `jaeger`           |
-| `vms`        | each VM                                     |
-| a VM's name  | that VM, such as `ubuntu-1` or `debian-lts` |
-| `client`     | the configs on this machine                 |
+| Target       | The part                                       |
+| ------------ | ---------------------------------------------- |
+| `nats`       | the NATS server on `controller-1`              |
+| `controller` | the controller on `controller-1`, with the API |
+| `ui`         | the controller, because osapi embeds the UI    |
+| `jaeger`     | the trace collector on the hub                 |
+| `hub`        | what the Mac itself runs, which is `jaeger`    |
+| `vms`        | each VM                                        |
+| a VM's name  | that VM, such as `ubuntu-1` or `debian-lts`    |
+| `client`     | the configs on this machine                    |
 
 For example:
 
@@ -222,12 +226,12 @@ to Ansible, such as `just deploy vms -e build_force=true`.
 ### Run the lab on a NATS cluster
 
 The lab has one NATS server, the one of osapi. `-e lab_nats=cluster` gives it
-three servers on `hub-1`, as an admin with a cluster runs them:
+three servers on `controller-1`, as an admin with a cluster runs them:
 
 ```bash
 just deploy -e lab_nats=cluster                 # three servers, and each agent joins again
 just int ubuntu-1                               # the same suite
-ssh -F .lab/ssh/config hub-1 sudo systemctl stop osapi-lab-nats@1
+ssh -F .lab/ssh/config controller-1 sudo systemctl stop osapi-lab-nats@1
 osapi client node hostname get --target ubuntu-1   # still answers
 just deploy                                     # back to one server
 ```
@@ -262,8 +266,8 @@ build recorded in the last hour.
 ### Read `just list`
 
 ```
-VM         STATE    ADDRESS         RUN BY   AGENT   IMAGE                  OSAPI
-ubuntu-1   running  192.168.64.11   launchd  active  img-ubuntu-1-9f0db41f0 v0.2.1-…-9f0db41f0ab1
+VM           STATE    ADDRESS         RUN BY   AGENT   IMAGE                  OSAPI
+ubuntu-1     running  192.168.64.11   launchd  active  img-ubuntu-1-9f0db41f0 v0.2.1-…-9f0db41f0ab1
 
 images on the hub: img-debian-1-9f0db41f0, img-fedora-1-9f0db41f0, img-ubuntu-1-9f0db41f0
 last build here:   feat/behavior-registration@9f0db41f0 (tag 9f0db41f0)
@@ -294,8 +298,8 @@ a map in `locals`, not a `case` in a script. Then Ansible clones the VMs. The
 image has no config of osapi and no token. The `cluster` role installs osapi on
 a running VM with `osapi cluster apply`. The image has the package of Tailscale,
 and no key and no identity: the `tailnet` role joins each VM. The drop-ins of
-`hub-1` are not in the image. A VM that upgrades in place never gets a new
-image.
+`controller-1` are not in the image. A VM that upgrades in place never gets a
+new image.
 
 **Pull a base image if you can.** The images of Ubuntu, Debian and Fedora start
 from the Tart images of Cirrus Labs. Cirrus Labs publishes no openSUSE image.
@@ -311,8 +315,8 @@ you use again. The general roles are `packer`, `tart_vm`, `tart_base`,
 `launchd`, `firewall` and `firewall_sudoers`. They know nothing about osapi.
 They get their inputs as variables. Each role declares these variables with
 defaults in its `defaults/main.yml`. The osapi roles (`build`, `cluster`,
-`hub_vm`, `lab_vm`, `tailnet`, `client`) use the general roles. Make a new role
-a general role, unless it must know about osapi.
+`controller_vm`, `lab_vm`, `tailnet`, `client`) use the general roles. Make a
+new role a general role, unless it must know about osapi.
 
 **Make each role safe to run two times.** A task reports `changed` only when it
 changed something. Thus the second run of a playbook reports `changed=0`.

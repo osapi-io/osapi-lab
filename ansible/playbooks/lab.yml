@@ -112,6 +112,27 @@
         name: lab_images
         tasks_from: current
 
+    # osapi cluster apply gives no join token to a VM that has an agent, so the
+    # agents of an old cluster cannot join a new one.
+    - name: List the VMs on the hub
+      when: lab_mode == 'deploy'
+      ansible.builtin.command: tart list --quiet --source local
+      register: lab_vms_present
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse a deploy that makes a new cluster beside old VMs
+      when: lab_mode == 'deploy'
+      ansible.builtin.assert:
+        that: >-
+          'lab-' ~ lab_controller_vm in lab_vms_present.stdout_lines
+          or lab_vms_present.stdout_lines | select('match', '^lab-') | length == 0
+        fail_msg: >-
+          The lab has VMs, but no {{ lab_controller_vm }}, so their agents are of a different
+          cluster. Run `just rebuild {{ lab_controller_vm }}`: it makes a new cluster, replaces
+          each VM, and removes each VM that lab_vms does not name.
+        quiet: true
+
     - name: Stop or start each VM
       when: lab_entry != 'main'
       ansible.builtin.include_role:
@@ -135,6 +156,13 @@
       when: lab_replace_vms | length > 0
       ansible.builtin.include_role:
         name: lab_images
+
+    # Before the clones, so the hub does not run the old VM beside the new ones.
+    - name: Remove the VMs that lab_vms does not name
+      when: lab_mode == 'rebuild' and lab_controller_vm in lab_only_vms
+      ansible.builtin.include_role:
+        name: lab_vm
+        tasks_from: unlisted
 
     - name: Clone each VM
       ansible.builtin.include_role:
@@ -219,7 +247,7 @@
     - name: Set up the certificate, the units and the first configs
       when: lab_applies
       ansible.builtin.include_role:
-        name: hub_vm
+        name: controller_vm
 
 # A stop of the VM stops both, so this play finds no host then.
 - name: Restart, stop or start NATS and the controller

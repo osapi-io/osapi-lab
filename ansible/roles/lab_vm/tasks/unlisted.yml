@@ -1,0 +1,35 @@
+---
+# Removes each VM of the lab that lab_vms does not name, such as the old VM after
+# a new name: its machine on the tailnet, its launchd agent, its disk and its
+# record. The next `just deploy` deletes its image. A rebuild of the VM of the
+# controller and a teardown run this. Runs on the hub.
+
+# Only the lab makes a launchd agent with this prefix, so a VM of a person stays.
+- name: Find the launchd agent of each VM
+  ansible.builtin.find:
+    paths: "{{ ansible_facts.env.HOME }}/Library/LaunchAgents"
+    patterns: "{{ lab_vm_label_prefix }}*.plist"
+  register: lab_vm_agents
+
+# The inventory has only the VMs of lab_vms, so the logout goes through the guest
+# agent of Tart. Tailscale removes a machine that did not log out within an hour.
+# The plist goes last, so a run that fails finds the VM again.
+- name: Remove each VM that lab_vms does not name
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tart exec {{ ('lab-' ~ item) | quote }} sudo -n tailscale logout || true
+    launchctl bootout "gui/$(id -u)/"{{ (lab_vm_label_prefix ~ item) | quote }} 2>/dev/null || true
+    tart stop {{ ('lab-' ~ item) | quote }} 2>/dev/null || true
+    if tart list --quiet --source local | grep -Fx {{ ('lab-' ~ item) | quote }} >/dev/null; then
+      tart delete {{ ('lab-' ~ item) | quote }}
+    fi
+    rm -f {{ (lab_hub_state_abs ~ '/vms/' ~ item ~ '.source') | quote }}
+    rm -f "$HOME/Library/LaunchAgents/"{{ (lab_vm_label_prefix ~ item ~ '.plist') | quote }}
+  args:
+    executable: /bin/bash
+  loop: >-
+    {{ lab_vm_agents.files | map(attribute='path') | map('basename')
+       | map('regex_replace', '^' ~ (lab_vm_label_prefix | regex_escape), '')
+       | map('regex_replace', '[.]plist$', '')
+       | reject('in', lab_vms | map(attribute='name')) | list }}
+  changed_when: true

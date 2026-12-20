@@ -26,11 +26,11 @@
     echo "SHA256:$after"
   args:
     executable: /bin/bash
-  register: hub_vm_cert
-  until: hub_vm_cert.rc == 0
+  register: controller_vm_cert
+  until: controller_vm_cert.rc == 0
   retries: 5
   delay: 10
-  changed_when: "'changed' in hub_vm_cert.stdout_lines"
+  changed_when: "'changed' in controller_vm_cert.stdout_lines"
 
 - name: Create the drop-in directory of each unit
   ansible.builtin.file:
@@ -45,7 +45,7 @@
     dest: /etc/systemd/system/osapi-{{ item }}.service.d/osapi-lab.conf
     mode: "0644"
   loop: [nats, controller]
-  register: hub_vm_units
+  register: controller_vm_units
 
 - name: Create the directory of the configs
   ansible.builtin.file:
@@ -72,7 +72,7 @@
 - name: Restart each unit whose drop-in or certificate changed
   when:
     - (ansible_facts.services['osapi-' ~ item ~ '.service'] | default({})).state | default('') == 'running'
-    - hub_vm_cert is changed or hub_vm_units is changed
+    - controller_vm_cert is changed or controller_vm_units is changed
   ansible.builtin.systemd_service:
     name: osapi-{{ item }}
     state: restarted

@@ -1,7 +1,7 @@
 ---
 # Writes the cluster file of osapi cluster apply, and decides whether the run must
 # apply it: cluster_needed, which apply.yml reads. Runs on the machine running
-# Ansible, after vm.yml on each VM and hub_vm on the VM of the controller.
+# Ansible, after vm.yml on each VM and controller_vm on the VM of the controller.
 
 - name: List the behaviors of the build
   ansible.builtin.command:
@@ -72,7 +72,7 @@
     cluster_needed: >-
       {{ cluster_applied.stdout != cluster_stat.results[0].stat.checksum
          or cluster_behind | length > 0
-         or cluster_client.tls.fingerprint | default('') | lower != hostvars[lab_controller_vm].hub_vm_cert.stdout_lines | last | lower
+         or cluster_client.tls.fingerprint | default('') | lower != hostvars[lab_controller_vm].controller_vm_cert.stdout_lines | last | lower
          or cluster_token_days | int < cluster_token_renew_days | int }}
   vars:
     cluster_client: >-
