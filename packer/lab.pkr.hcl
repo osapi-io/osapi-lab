@@ -112,18 +112,6 @@ locals {
     ]
   }
 
-  # Fedora and openSUSE have no provider of their own, so their agents run the
-  # generic Linux providers with IGNORE_LINUX and show what osapi skips.
-  ignore_linux_dropin = [
-    "install -m 0644 /tmp/lab/agent-dropin.conf /etc/systemd/system/osapi-agent.service.d/lab.conf",
-  ]
-  agent_dropin = {
-    ubuntu   = []
-    debian   = []
-    fedora   = local.ignore_linux_dropin
-    opensuse = local.ignore_linux_dropin
-  }
-
   # The security module that the distribution turns on by default, enforcing
   # from the first boot. lab_vms in ansible/group_vars/all.yml declares it for
   # each VM, and the vm_check role checks it.
@@ -172,11 +160,6 @@ build {
     destination = "/tmp/lab/authorized_keys"
   }
 
-  provisioner "file" {
-    content     = "[Service]\nEnvironment=IGNORE_LINUX=1\n"
-    destination = "/tmp/lab/agent-dropin.conf"
-  }
-
   # The agent dials NATS by its name on the tailnet. An agent that starts first
   # connects through the hub, and that connection stops when Tailscale gets the
   # route.
@@ -218,9 +201,6 @@ build {
         "install -d -m 0755 /etc/osapi-lab",
         "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",
-      ],
-      local.agent_dropin[var.distro],
-      [
         # The image has no unit of osapi: osapi cluster apply makes them, as on a
         # host of an operator.
         "systemctl daemon-reload",
