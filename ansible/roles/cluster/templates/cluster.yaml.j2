@@ -12,7 +12,7 @@ tracing:
 binaries:
   linux/arm64: {{ lab_state }}/bin/osapi-linux-arm64
 # The Cluster reconciler writes these in the configs of NATS and the controller.
-# hub_vm put them there before the first start.
+# controller_vm put them there before the first start.
 config: {{ lab_cluster_config | to_json }}
 hosts:
 {% for vm in lab_vms %}

@@ -13,11 +13,12 @@
 # on a VM that does not.
 #
 # roles are the parts of osapi that the VM runs, as osapi cluster apply reads
-# them: an agent alone when the VM has none. The VM with the controller has NATS
-# too, because osapi cluster apply puts both on one host. It upgrades in place, because it has the NATS operator, the keys and the
-# JetStream store: a new one is a new cluster.
+# them: an agent alone when the VM has none. controller-1 runs NATS, the
+# controller and an agent, because osapi cluster apply puts NATS and the
+# controller on one host. It upgrades in place, because it has the NATS operator,
+# the keys and the JetStream store: a new one is a new cluster.
 lab_vms:
-  - name: hub-1
+  - name: controller-1
     image: ubuntu
     security_module: apparmor
     upgrade_in_place: true

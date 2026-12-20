@@ -100,8 +100,9 @@ start *targets:
     just _lab start {{ targets }}
 
 # Run playbooks/lab.yml in a mode on targets: nats, controller, ui (the
-# controller), jaeger, hub (the three), vms, client, or a VM's name. With no
-# target, each component and each VM. -e and -- arguments go to Ansible.
+# controller), jaeger, hub (what the Mac itself runs, which is jaeger), vms,
+# client, or a VM's name. With no target, each component and each VM. -e and --
+# arguments go to Ansible.
 #
 # osapi cluster apply updates NATS and the controller together, with the VM that
 # they run on. So a deploy or a bump of one of them is a run on that VM.
@@ -116,15 +117,14 @@ _lab mode *targets:
         t=$1
         shift
         case "$t" in
-            nats | controller | ui | hub)
+            nats | controller | ui)
                 case "{{ mode }}" in
                     rebuild)
-                        echo "rebuild takes VMs: just rebuild hub-1 makes a new cluster, and replaces each VM" >&2
+                        echo "rebuild takes VMs: just rebuild controller-1 makes a new cluster, and replaces each VM" >&2
                         exit 1
                         ;;
                     deploy | bump)
-                        vms+=(hub-1) tags+=(vms)
-                        if [ "$t" = hub ]; then tags+=(jaeger); fi
+                        vms+=(controller-1) tags+=(vms)
                         continue
                         ;;
                 esac
@@ -140,7 +140,7 @@ _lab mode *targets:
                 ;;
             nats | controller | jaeger | vms | client) tags+=("$t") ;;
             ui) tags+=(controller) ;;
-            hub) tags+=(nats controller jaeger) ;;
+            hub) tags+=(jaeger) ;;
             -*) extra+=("$t") ;;
             *) vms+=("$t") tags+=(vms) ;;
         esac
@@ -150,7 +150,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab but hub-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
+# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -159,8 +159,8 @@ int *vms:
     osapi="${LAB_OSAPI:-{{ justfile_directory() }}/../osapi}"
     vms="{{ vms }}"
     if [ -z "$vms" ]; then
-        # Not hub-1: the write tests change the host that serves each run.
-        vms=$(awk '/^lab_vms:/ {on=1; next} on && /^[^ #-]/ {on=0} on && /- name:/ && $3 != "hub-1" {print $3}' ansible/group_vars/all.yml)
+        # Not controller-1: the write tests change the host that serves each run.
+        vms=$(awk '/^lab_vms:/ {on=1; next} on && /^[^ #-]/ {on=0} on && /- name:/ && $3 != "controller-1" {print $3}' ansible/group_vars/all.yml)
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
@@ -183,8 +183,8 @@ int *vms:
     }
     # A run of the lab that names no mode goes back to one server, so the output
     # tells which NATS the suite ran against.
-    if ! nats=$(ssh -F .lab/ssh/config hub-1 '[ ! -e /etc/osapi-lab/nats/on ] && echo one server || echo cluster'); then
-        echo "hub-1 does not answer, so the suite has no controller: just list" >&2
+    if ! nats=$(ssh -F .lab/ssh/config controller-1 '[ ! -e /etc/osapi-lab/nats/on ] && echo one server || echo cluster'); then
+        echo "controller-1 does not answer, so the suite has no controller: just list" >&2
         exit 1
     fi
     echo "== NATS: $nats"
@@ -306,8 +306,8 @@ nats *args:
     set -euo pipefail
     creds=$(mktemp)
     trap 'rm -f "$creds"' EXIT
-    ssh -F .lab/ssh/config hub-1 sudo cat /var/lib/osapi/controller/nats-auth/controller.creds > "$creds"
-    host=$(ssh -F .lab/ssh/config -G hub-1 | awk '$1 == "hostname" {print $2}')
+    ssh -F .lab/ssh/config controller-1 sudo cat /var/lib/osapi/controller/nats-auth/controller.creds > "$creds"
+    host=$(ssh -F .lab/ssh/config -G controller-1 | awk '$1 == "hostname" {print $2}')
     NATS_URL="tls://$host:4222,tls://$host:4232,tls://$host:4242" NATS_CREDS="$creds" nats {{ args }}
 
 # Hold the lab for a session, such as `just lock osapi-1139`: wait while another run or session holds it. Each recipe that runs with LAB_SESSION=<name> keeps it, and only `just unlock <name>` gives it back

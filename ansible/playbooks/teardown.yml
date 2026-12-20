@@ -45,6 +45,11 @@
     teardown_firewall_apps:
       - "{{ lab_hub_state_abs }}/bin/jaeger"
   tasks:
+    - name: Remove the VMs that lab_vms does not name
+      ansible.builtin.include_role:
+        name: lab_vm
+        tasks_from: unlisted
+
     # bootout first, so launchd does not start a VM or a process again while it
     # is being removed.
     - name: Stop each VM
