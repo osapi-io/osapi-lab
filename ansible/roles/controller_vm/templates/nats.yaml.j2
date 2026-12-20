@@ -10,7 +10,7 @@ nats:
         key_dir: /var/lib/osapi/nats/pki
         store_dir: /var/lib/osapi/nats
         tls:
-            cert_file: {{ lab_cluster_config.nats['nats.server.tls.cert_file'] }}
-            key_file: {{ lab_cluster_config.nats['nats.server.tls.key_file'] }}
+            cert_file: {{ lab_nats_tls.nats.cert_file }}
+            key_file: {{ lab_nats_tls.nats.key_file }}
         url: tls://{{ lab_controller_addr }}:4222
 {% include 'tracing.yaml.j2' %}

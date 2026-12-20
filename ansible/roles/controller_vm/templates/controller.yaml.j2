@@ -36,6 +36,6 @@ nats:
         ttl: {{ lab_cluster_config.controller['nats.kv.ttl'] }}
     server:
         tls:
-            cert_file: {{ lab_cluster_config.controller['nats.server.tls.cert_file'] }}
-            key_file: {{ lab_cluster_config.controller['nats.server.tls.key_file'] }}
+            cert_file: {{ lab_nats_tls.controller.cert_file }}
+            key_file: {{ lab_nats_tls.controller.key_file }}
 {% include 'tracing.yaml.j2' %}
