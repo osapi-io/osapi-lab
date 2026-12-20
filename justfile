@@ -170,6 +170,13 @@ int *vms:
     # which sends each request of the CLI through its typed method for the
     # operation, as osapi's go-int workflow does.
     clients="${LAB_INT_CLIENTS:-cli sdk}"
+    # A run of the lab that names no mode goes back to one server, so the output
+    # tells which NATS the suite ran against.
+    if ! nats=$(ssh -F .lab/ssh/config hub-1 '[ ! -e /etc/osapi-lab/nats/on ] && echo one server || echo cluster'); then
+        echo "hub-1 does not answer, so the suite has no controller: just list" >&2
+        exit 1
+    fi
+    echo "== NATS: $nats"
     # Build osapi and the suite one time before the VMs start. Each run then
     # finds both in the build cache, and a build error shows one time.
     echo "== build"
@@ -250,7 +257,7 @@ int *vms:
         sed -n '/^fatal: /,/^PLAY RECAP/p' "$log"
         failed+=(vm-check)
     fi
-    echo "took $((SECONDS / 60))m$((SECONDS % 60))s"
+    echo "took $((SECONDS / 60))m$((SECONDS % 60))s, NATS: $nats"
     if [ ${#failed[@]} -gt 0 ]; then
         echo "failed: ${failed[*]}"
         exit 1
@@ -276,13 +283,13 @@ logs *names:
 nats *args:
     #!/usr/bin/env bash
     # The credentials come over SSH, and stay on this machine only while the
-    # command runs.
+    # command runs. The ports are those of one server and of the cluster.
     set -euo pipefail
     creds=$(mktemp)
     trap 'rm -f "$creds"' EXIT
     ssh -F .lab/ssh/config hub-1 sudo cat /var/lib/osapi/controller/nats-auth/controller.creds > "$creds"
     host=$(ssh -F .lab/ssh/config -G hub-1 | awk '$1 == "hostname" {print $2}')
-    NATS_URL="tls://$host:4222" NATS_CREDS="$creds" nats {{ args }}
+    NATS_URL="tls://$host:4222,tls://$host:4232,tls://$host:4242" NATS_CREDS="$creds" nats {{ args }}
 
 # Hold the lab for a session, such as `just lock osapi-1139`: wait while another run or session holds it. Each recipe that runs with LAB_SESSION=<name> keeps it, and only `just unlock <name>` gives it back
 [group('lab')]

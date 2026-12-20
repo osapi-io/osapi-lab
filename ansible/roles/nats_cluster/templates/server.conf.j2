@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+server_name: nats-{{ item }}
+host: 0.0.0.0
+port: {{ lab_nats_ports[item - 1] }}
+# A client learns the other servers from this. Without it, a server announces each
+# address of the VM, which the certificate does not name.
+client_advertise: "{{ lab_controller_addr }}:{{ lab_nats_ports[item - 1] }}"
+# A user JWT has the subjects of its role, and the controller's is about 7 KB.
+max_control_line: 32KB
+include resolver.conf
+jetstream { store_dir: "{{ nats_cluster_store }}/nats-{{ item }}" }
+tls {
+  cert_file: "/run/credentials/osapi-lab-nats@{{ item }}.service/tls.crt"
+  key_file: "/run/credentials/osapi-lab-nats@{{ item }}.service/tls.key"
+}
+cluster {
+  name: osapi-lab
+  host: 127.0.0.1
+  port: {{ 6221 + item }}
+  routes: [nats-route://127.0.0.1:6222, nats-route://127.0.0.1:6223, nats-route://127.0.0.1:6224]
+}

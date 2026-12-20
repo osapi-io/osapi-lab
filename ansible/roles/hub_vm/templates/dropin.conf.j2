@@ -1,12 +1,15 @@
 # {{ ansible_managed }}
 # What the lab sets for osapi-{{ item }} beside the unit of osapi install.
-{% if item == 'controller' %}
 [Unit]
+{% if item == 'nats' %}
+# The nats_cluster role makes the file while the lab runs its own cluster.
+ConditionPathExists=!/etc/osapi-lab/nats/on
+{% else %}
 # The controller dials NATS by the name of the VM on the tailnet.
 Wants=tailscale-online.target
 After=tailscale-online.target
-
 {% endif %}
+
 [Service]
 # The certificate of the VM on the tailnet. The service is not root, and systemd
 # reads the files one time, when the unit starts.

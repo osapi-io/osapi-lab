@@ -30,6 +30,8 @@
           - cat
           - -u
           - "osapi-{{ item }}"
+          - -u
+          - "osapi-lab-{{ item }}@*"
           - -n
           - "{{ lab_log_lines | default(40) }}"
       loop: "{{ lab_logs.split(',') | map('trim') | select('in', ['nats', 'controller']) | list }}"

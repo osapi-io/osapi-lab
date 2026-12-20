@@ -96,7 +96,14 @@ lab_ssh_key: "{{ lab_state }}/ssh/id_ed25519"
 # base under packer/bases makes.
 lab_vm_user: admin
 
-# Every osapi process in the lab uses osapi's default ports and namespace.
+# The NATS of the lab: single is the server of osapi, and cluster is three
+# servers on the VM of the controller, as an admin runs them. Each deploy, bump
+# and rebuild puts the lab in the mode that it names, and single is the default:
+#   just deploy -e lab_nats=cluster
+lab_nats: single
+# Every osapi process in the lab uses osapi's default ports and namespace. The
+# two more servers of a cluster have the next ports.
+lab_nats_ports: "{{ [4222, 4232, 4242] if lab_nats == 'cluster' else [4222] }}"
 lab_api_port: 8080
 
 lab_secrets_dir: "{{ lab_state }}/secrets"

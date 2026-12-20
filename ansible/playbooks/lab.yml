@@ -4,6 +4,8 @@
 #   lab_mode   deploy, bump, rebuild or restart (group_vars/all.yml says what
 #              each does to a VM)
 #   lab_only   the VMs of the run, such as ubuntu-1,debian-lts; empty is each
+#   lab_nats   single or cluster: the NATS of the lab after a deploy, a bump or
+#              a rebuild
 #   --tags     the components of the run: nats, controller, jaeger, vms
 #              and client; no tags is each
 #
@@ -31,6 +33,12 @@
           lab_mode is one of deploy, bump, rebuild, restart, stop and start, and each VM of
           lab_only is one of {{ lab_vms | map(attribute='name') | join(', ') }}.
           The run has {{ lab_mode }} and {{ lab_only_vms | join(', ') or 'each VM' }}.
+        quiet: true
+
+    - name: Check the NATS of the run
+      ansible.builtin.assert:
+        that: lab_nats in ['single', 'cluster']
+        fail_msg: lab_nats is single or cluster, and the run has {{ lab_nats }}.
         quiet: true
 
     # Before the build and the images, which take minutes.
@@ -220,13 +228,20 @@
   become: true
   tags: [nats, controller]
   tasks:
+    - name: See whether the lab runs its NATS cluster
+      ansible.builtin.stat:
+        path: /etc/osapi-lab/nats/on
+      register: lab_nats_cluster
+
     - name: Restart, stop or start each unit
       when: not lab_applies
+      vars:
+        lab_nats_units: "{{ ['osapi-lab-nats@1', 'osapi-lab-nats@2', 'osapi-lab-nats@3'] if lab_nats_cluster.stat.exists else ['osapi-nats'] }}"
       ansible.builtin.systemd_service:
         name: "{{ item }}"
         state: "{{ {'restart': 'restarted', 'stop': 'stopped', 'start': 'started'}[lab_mode] }}"
       loop: >-
-        {{ (['osapi-nats'] if 'all' in ansible_run_tags or 'nats' in ansible_run_tags else [])
+        {{ (lab_nats_units if 'all' in ansible_run_tags or 'nats' in ansible_run_tags else [])
            + (['osapi-controller'] if 'all' in ansible_run_tags or 'controller' in ansible_run_tags else []) }}
 
 - name: Write the cluster file
@@ -237,6 +252,20 @@
   roles:
     - role: cluster
       when: lab_applies
+
+# osapi cluster apply knows only the NATS of osapi, so the lab goes back to it
+# before an apply, and whenever the run does not name the cluster.
+- name: Go back to the NATS of osapi
+  hosts: vm_controller
+  gather_facts: false
+  become: true
+  tags: [vms]
+  tasks:
+    - name: Remove the NATS cluster
+      when: lab_applies and (lab_nats == 'single' or hostvars['localhost'].cluster_needed | bool)
+      ansible.builtin.include_role:
+        name: nats_cluster
+        tasks_from: remove
 
 - name: Install and update osapi
   hosts: localhost
@@ -249,6 +278,35 @@
       ansible.builtin.include_role:
         name: cluster
         tasks_from: apply
+
+    - name: Build nats-server
+      when: lab_applies and lab_nats == 'cluster'
+      ansible.builtin.include_role:
+        name: nats_cluster
+        tasks_from: build
+
+- name: Run the NATS cluster
+  hosts: vm_controller
+  gather_facts: false
+  become: true
+  tags: [vms]
+  tasks:
+    - name: Run the NATS cluster
+      when: lab_applies and lab_nats == 'cluster'
+      ansible.builtin.include_role:
+        name: nats_cluster
+
+- name: Join the NATS of the run
+  hosts: vms
+  gather_facts: false
+  become: true
+  tags: [vms]
+  tasks:
+    - name: Join again after a change of the NATS
+      when: lab_applies
+      ansible.builtin.include_role:
+        name: nats_cluster
+        tasks_from: join
 
 - name: Restart the agents
   hosts: vms_restart
