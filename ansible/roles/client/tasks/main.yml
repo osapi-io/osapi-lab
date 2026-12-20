@@ -6,8 +6,10 @@
     mode: "0700"
 
 # The tools of osapi itself, which the controller serves at /mcp. The file has
-# the admin token of the lab, so a run with --diff does not print it.
+# the admin token of the lab, so a run with --diff does not print it. The first
+# apply writes the token. Before it, `just ssh` needs only the SSH config.
 - name: Render the MCP config of the AI agents
+  when: lab_client_config is file
   diff: false
   ansible.builtin.template:
     src: mcp.json.j2
