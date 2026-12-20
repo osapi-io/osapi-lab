@@ -1,9 +1,9 @@
 ---
 # The start of each agent process before the run restarts any, so main.yml can
-# wait for a new one. Runs on the hub.
+# wait for a new one. Runs on the machine running Ansible.
 - name: List the agents before the restart
   ansible.builtin.command:
-    argv: "{{ lab_hub_cli + ['client', 'agent', 'list', '--json'] }}"
+    argv: "{{ lab_cli + ['client', 'agent', 'list', '--json'] }}"
   register: fleet_ready_before
   changed_when: false
   failed_when: false

@@ -1,0 +1,50 @@
+---
+# Finds each VM of lab_vms that runs on the hub, and adds it to the inventory,
+# reached over SSH through the hub. Each running VM is in the group vms, a VM that
+# the run restarts also in vms_restart, and the VM of NATS and the controller
+# also in vm_controller. Runs on the hub.
+
+# tart ip gives the last address of a stopped VM too, so the state of the VM
+# comes first. A VM of a start gets 60 seconds to run and to get its address.
+# Each other VM runs or does not, and gets no wait.
+- name: Find each running VM's address
+  vars:
+    vm_inventory_wait: "{{ 60 if item.name in (lab_targets | map(attribute='name')) and lab_mode == 'start' else 0 }}"
+  ansible.builtin.shell: |
+    set -uo pipefail
+    end=$((SECONDS + {{ vm_inventory_wait }}))
+    until tart get lab-{{ item.name }} --format json | grep -Eq '"Running" *: *true'; do
+      [ "$SECONDS" -lt "$end" ] || exit 1
+      sleep 1
+    done
+    tart ip lab-{{ item.name }} --wait {{ vm_inventory_wait }}
+  args:
+    executable: /bin/bash
+  loop: "{{ lab_vms }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: vm_inventory_ips
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Add the running VMs to the inventory
+  ansible.builtin.add_host:
+    name: "{{ item.item.name }}"
+    groups: >-
+      {{ ['vms']
+         + (['vms_restart'] if item.item.name in (lab_restart_vms | map(attribute='name')) else [])
+         + (['vm_controller'] if item.item.name == lab_controller_vm else []) }}
+    ansible_host: "{{ item.stdout }}"
+    ansible_user: "{{ lab_vm_user }}"
+    ansible_ssh_private_key_file: "{{ lab_ssh_key }}"
+    # A recloned VM has a new host key, so the check is off for the VM only.
+    # The jump to the hub uses ~/.ssh/known_hosts and checks the hub's key.
+    ansible_ssh_common_args: >-
+      -o ProxyJump={{ (ansible_user ~ '@') if ansible_user is defined else '' }}{{ ansible_host }}
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5
+  loop: "{{ vm_inventory_ips.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.rc == 0 and item.stdout | length > 0
+  changed_when: false

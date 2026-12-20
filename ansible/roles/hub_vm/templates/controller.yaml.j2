@@ -1,0 +1,41 @@
+{# As nats.yaml.j2. The certificate of NATS names the VM on the tailnet, and not
+   localhost, so controller.nats.urls has that name. The reconciler keeps
+   controller.nats. #}
+# Written by osapi install.
+controller:
+    api:
+        tls:
+            cert_file: {{ lab_cluster_config.controller['controller.api.tls.cert_file'] }}
+            enabled: true
+            key_file: {{ lab_cluster_config.controller['controller.api.tls.key_file'] }}
+        url: {{ lab_controller_url }}
+    join:
+        controller_key_signing_key_file: /var/lib/osapi/controller/nats-auth/controller-key-signing.nk
+        join_signing_key_file: /var/lib/osapi/controller/nats-auth/join-signing.nk
+        revocation:
+            account_jwt_file: /var/lib/osapi/controller/nats-auth/account.jwt
+            operator_signing_key_file: /var/lib/osapi/controller/nats-auth/operator-signing.nk
+            system_creds_file: /var/lib/osapi/controller/nats-auth/system.creds
+        scoped: true
+        signing_key_file: /var/lib/osapi/controller/nats-auth/agent-signing.nk
+        urls:
+            - tls://{{ lab_controller_addr }}:4222
+    nats:
+        auth:
+            creds_file: /var/lib/osapi/controller/nats-auth/controller.creds
+            type: creds
+        urls:
+            - tls://{{ lab_controller_addr }}:4222
+    pki:
+        delete_after: {{ lab_cluster_config.controller['controller.pki.delete_after'] }}
+        key_dir: /var/lib/osapi/controller/pki
+    ui:
+        url: {{ lab_controller_url }}
+nats:
+    kv:
+        ttl: {{ lab_cluster_config.controller['nats.kv.ttl'] }}
+    server:
+        tls:
+            cert_file: {{ lab_cluster_config.controller['nats.server.tls.cert_file'] }}
+            key_file: {{ lab_cluster_config.controller['nats.server.tls.key_file'] }}
+{% include 'tracing.yaml.j2' %}

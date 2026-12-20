@@ -1,0 +1,7 @@
+---
+# The state of osapi cluster apply, on the machine running Ansible: the home with
+# the host keys of the VMs, and the checksum of the cluster file of the last
+# apply.
+cluster_dir: "{{ lab_state }}/cluster"
+# Make a new admin token when the one of the client config has fewer days left.
+cluster_token_renew_days: 14

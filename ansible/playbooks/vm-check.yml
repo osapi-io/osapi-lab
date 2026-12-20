@@ -9,8 +9,11 @@
   gather_subset: [min]
   environment:
     PATH: "{{ lab_hub_path }}"
-  roles:
-    - vm_inventory
+  tasks:
+    - name: Find the running VMs
+      ansible.builtin.include_role:
+        name: vm_inventory
+        tasks_from: find
 
 - name: Refuse a check that does not reach each VM
   hosts: localhost

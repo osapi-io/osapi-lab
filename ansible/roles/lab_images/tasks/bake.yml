@@ -3,17 +3,6 @@
 # once for each wanted image, so a bake that fails leaves each image before it
 # baked and recorded, and each image after it as it was.
 
-# The image bakes a join token that admits one agent, its VM, with the
-# distro as a label: the VM joins at its first boot, minutes after the bake.
-- name: Make the join token of {{ lab_images_vm.name }}
-  ansible.builtin.command:
-    argv: >-
-      {{ lab_hub_cli + ['controller', 'join', 'token', 'create', '--expires', lab_join_expires,
-                        '--uses', '1', '--labels', 'distro=' ~ lab_images_vm.image, '--json'] }}
-  register: lab_images_join
-  changed_when: true
-  no_log: true
-
 - name: Delete the image of {{ lab_images_vm.name }}
   ansible.builtin.command: tart delete img-{{ lab_images_vm.name }}-{{ lab_build_tag }}
   when: ('img-' ~ lab_images_vm.name ~ '-' ~ lab_build_tag) in lab_images_present.stdout_lines
@@ -33,16 +22,6 @@
       revision: "{{ lab_build_revision }}"
       osapi_binary: "{{ lab_hub_state_abs }}/bin/osapi-linux-arm64"
       ssh_pubkey: "{{ lookup('ansible.builtin.file', lab_ssh_key ~ '.pub') }}"
-      nats_host: "{{ lab_vm_gateway }}"
-      nats_port: "{{ lab_nats_port }}"
-      tracing_port: "{{ lab_tracing_otlp_port }}"
-      hub_name: "{{ lab_hub_addr }}"
-    # The join string goes in the environment, so it is in no argument list
-    # on the hub and no log of this run.
-    packer_env:
-      PKR_VAR_join: >-
-        {{ (lab_images_join.stdout | from_json)['join']
-           | regex_replace('^tls://[^:/?]+:[0-9]+', lab_vm_nats_url) }}
 
 # current.yml reads it: a bump copies a build into a VM, so it must not run
 # when the packer directory changed since the VM's image was baked.

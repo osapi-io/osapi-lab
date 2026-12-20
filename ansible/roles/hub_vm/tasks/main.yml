@@ -1,0 +1,76 @@
+---
+# What the lab sets on the VM that runs NATS and the controller, beside what
+# osapi install makes: the Tailscale certificate of the VM, a drop-in for each
+# unit, and the first config of each. It runs before osapi cluster apply, because
+# NATS and the controller serve the certificate from their first start. Runs on
+# the VM, after the tailnet role.
+
+- name: Create the directory of the certificate
+  ansible.builtin.file:
+    path: "{{ lab_controller_tls }}"
+    state: directory
+    mode: "0700"
+
+# tailscale cert writes the certificate again only in its last 30 days. The sum
+# is the form of the fingerprint that the config of the client pins.
+- name: Get the Tailscale certificate
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd {{ lab_controller_tls | quote }}
+    sum() { openssl x509 -in tls.crt -outform DER 2>/dev/null | sha256sum | cut -c1-64; }
+    before=$(sum || true)
+    tailscale cert --cert-file tls.crt --key-file tls.key --min-validity 720h {{ lab_controller_addr | quote }} >&2
+    after=$(sum)
+    [ "$before" = "$after" ] || echo changed
+    echo "SHA256:$after"
+  args:
+    executable: /bin/bash
+  register: hub_vm_cert
+  changed_when: "'changed' in hub_vm_cert.stdout_lines"
+
+- name: Create the drop-in directory of each unit
+  ansible.builtin.file:
+    path: /etc/systemd/system/osapi-{{ item }}.service.d
+    state: directory
+    mode: "0755"
+  loop: [nats, controller]
+
+- name: Write the drop-in of each unit
+  ansible.builtin.template:
+    src: dropin.conf.j2
+    dest: /etc/systemd/system/osapi-{{ item }}.service.d/osapi-lab.conf
+    mode: "0644"
+  loop: [nats, controller]
+  register: hub_vm_units
+
+- name: Create the directory of the configs
+  ansible.builtin.file:
+    path: /etc/osapi
+    state: directory
+    mode: "0755"
+
+# osapi install keeps a config that is there and adds no key to it, so each has
+# what the install writes too. After the first apply, the Cluster reconciler
+# writes them.
+- name: Write the first config of NATS and of the controller
+  ansible.builtin.template:
+    src: "{{ item }}.yaml.j2"
+    dest: /etc/osapi/{{ item }}.yaml
+    mode: "0600"
+    force: false
+  loop: [nats, controller]
+
+# The first run writes the drop-ins before osapi install makes the units, so
+# there is nothing to restart. The install starts each unit with its drop-in.
+- name: Read which units run
+  ansible.builtin.service_facts:
+
+- name: Restart each unit whose drop-in or certificate changed
+  when:
+    - (ansible_facts.services['osapi-' ~ item ~ '.service'] | default({})).state | default('') == 'running'
+    - hub_vm_cert is changed or hub_vm_units is changed
+  ansible.builtin.systemd_service:
+    name: osapi-{{ item }}
+    state: restarted
+    daemon_reload: true
+  loop: [nats, controller]

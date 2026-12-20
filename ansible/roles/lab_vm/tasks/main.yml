@@ -62,8 +62,9 @@
   when: lab_vm_reclone | bool
   block:
     - name: List the admission records of {{ lab_vm_entry.name }}
+      delegate_to: localhost
       ansible.builtin.command:
-        argv: "{{ lab_hub_cli + ['client', 'admission', 'list', '--json'] }}"
+        argv: "{{ lab_cli + ['client', 'admission', 'list', '--json'] }}"
       register: lab_vm_admission
       changed_when: false
       failed_when: false
@@ -71,15 +72,28 @@
 
     - name: Delete each machine of {{ lab_vm_entry.name }}
       when: lab_vm_admission.rc == 0
+      delegate_to: localhost
       ansible.builtin.command:
-        argv: "{{ lab_hub_cli + ['client', 'admission', 'delete', '--machine-id', lab_vm_machine.machine_id] }}"
+        argv: "{{ lab_cli + ['client', 'admission', 'delete', '--machine-id', lab_vm_machine.machine_id] }}"
       loop: >-
-        {{ ((lab_vm_admission.stdout | from_json)['items'] | default([]))
+        {{ (lab_vm_admission.stdout | default('{"items": []}', true) | from_json)['items']
            | selectattr('hostname', 'equalto', lab_vm_entry.name) | list }}
       loop_control:
         loop_var: lab_vm_machine
         label: "{{ lab_vm_machine.machine_id }}"
       changed_when: true
+
+# The new VM takes the name of the old one on the tailnet. Find the running VMs
+# added the old VM to the inventory. One that does not run keeps its name until
+# Tailscale removes the machine.
+- name: Log the VM out of the tailnet before it is cloned again
+  when: lab_vm_reclone | bool and lab_vm_entry.name in groups['vms'] | default([])
+  ansible.builtin.include_role:
+    name: tailnet
+    tasks_from: leave
+    apply:
+      delegate_to: "{{ lab_vm_entry.name }}"
+      become: true
 
 - name: Run tart_vm for {{ lab_vm_entry.name }}
   ansible.builtin.include_role:
@@ -91,7 +105,7 @@
     tart_vm_launchd_label: "{{ lab_vm_label_prefix }}{{ lab_vm_entry.name }}"
     tart_vm_log: "{{ lab_hub_state_abs }}/log/vm-{{ lab_vm_entry.name }}.log"
     tart_vm_inventory_name: "{{ lab_vm_entry.name }}"
-    tart_vm_groups: "{{ ['vms'] + (['vms_in_place'] if (lab_vm_in_place | bool) else []) }}"
+    tart_vm_groups: [vms]
     tart_vm_user: "{{ lab_vm_user }}"
     tart_vm_ssh_key: "{{ lab_ssh_key }}"
     # The VMs are on the hub's vmnet subnet, reachable only through the hub. A

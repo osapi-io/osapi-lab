@@ -4,13 +4,13 @@
 #   lab_mode   deploy, bump, rebuild or restart (group_vars/all.yml says what
 #              each does to a VM)
 #   lab_only   the VMs of the run, such as ubuntu-1,debian-lts; empty is each
-#   --tags     the components of the run: nats, controller, jaeger, vms and
-#              client; no tags is each
+#   --tags     the components of the run: nats, controller, jaeger, vms
+#              and client; no tags is each
 #
-# Thus `just deploy controller` is `lab.yml -e lab_mode=deploy --tags
-# controller`: it builds darwin, copies it to the hub, restarts the controller
-# alone, and waits for each agent to be Ready. A play that the tags do not name
-# is skipped. The lock, the check, the build and the secrets run each time.
+# Thus `just restart controller` is `lab.yml -e lab_mode=restart --tags
+# controller`: it restarts the controller alone, and waits for each agent to be
+# Ready. A play that the tags do not name is skipped. The lock, the check, the
+# build and the secrets run each time.
 
 - name: Lock
   ansible.builtin.import_playbook: lock.yml
@@ -33,6 +33,13 @@
           The run has {{ lab_mode }} and {{ lab_only_vms | join(', ') or 'each VM' }}.
         quiet: true
 
+    # Before the build and the images, which take minutes.
+    - name: Check the auth key of the tailnet
+      when: lab_mode in ['deploy', 'rebuild'] and lab_vms_in_scope | bool
+      ansible.builtin.include_role:
+        name: tailnet
+        tasks_from: key
+
     - name: Keep the time that the run started
       ansible.builtin.set_fact:
         lab_run_started: "{{ now().timestamp() | int }}"
@@ -42,16 +49,14 @@
   connection: local
   gather_facts: false
   tags: [always]
-  # restart, stop and start copy no build, but the secrets role checks the
-  # admin token with the darwin build: a checkout with none builds it.
+  # restart, stop and start copy no build, but the run asks the controller with
+  # the darwin build: a checkout with none builds it.
   roles:
     - role: build
       when: >-
         lab_mode not in ['restart', 'stop', 'start']
         or not (lab_state ~ '/bin/osapi-darwin-arm64') is file
 
-# The admin token is checked against the signing keys on each run, and signed
-# again when a key changed or it expires soon.
 - name: Secrets
   hosts: localhost
   connection: local
@@ -60,8 +65,8 @@
   roles:
     - secrets
 
-# The hub's processes. Each restarts only when what it runs changed, or in a
-# restart, so a run on one of them leaves the others as they are.
+# The processes of the hub itself. Each restarts only when what it runs changed,
+# or in a restart, so a run on one of them leaves the others as they are.
 - name: Hub
   hosts: hub
   gather_facts: true
@@ -74,32 +79,8 @@
       ansible.builtin.include_role:
         name: hub_tls
         apply:
-          tags: [nats, controller, jaeger]
-      tags: [nats, controller, jaeger]
-
-    - name: Prepare what NATS and the controller share
-      when: lab_entry == 'main'
-      ansible.builtin.include_role:
-        name: hub_host
-        apply:
-          tags: [nats, controller]
-      tags: [nats, controller]
-
-    - name: NATS
-      ansible.builtin.include_role:
-        name: nats_server
-        tasks_from: "{{ lab_entry }}"
-        apply:
-          tags: [nats]
-      tags: [nats]
-
-    - name: Controller
-      ansible.builtin.include_role:
-        name: controller
-        tasks_from: "{{ lab_entry }}"
-        apply:
-          tags: [controller]
-      tags: [controller]
+          tags: [jaeger]
+      tags: [jaeger]
 
     - name: Jaeger
       ansible.builtin.include_role:
@@ -135,6 +116,13 @@
       loop_control:
         label: "{{ item.name }}"
 
+    # A VM that is cloned again logs out of the tailnet first.
+    - name: Find the running VMs before a clone
+      when: lab_replace_vms | length > 0
+      ansible.builtin.include_role:
+        name: vm_inventory
+        tasks_from: find
+
     - name: Bake the images
       when: lab_replace_vms | length > 0
       ansible.builtin.include_role:
@@ -150,17 +138,27 @@
       loop_control:
         label: "{{ item.name }}"
 
-# The configs of this machine name each running VM, so a run on the client
-# finds them too.
 - name: Find the running VMs
   hosts: hub
   gather_facts: true
   gather_subset: [min]
-  tags: [vms, client]
+  tags: [vms, client, nats, controller]
   environment:
     PATH: "{{ lab_hub_path }}"
   roles:
     - vm_inventory
+
+- name: Read the agents before a restart
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [vms]
+  tasks:
+    - name: List the agents
+      when: lab_applies or lab_mode == 'restart'
+      ansible.builtin.include_role:
+        name: fleet_ready
+        tasks_from: snapshot
 
 # The base images ship the VM's user with the password "admin". The lab logs
 # in with its key and runs sudo with no password, so each run turns the
@@ -193,35 +191,92 @@
       register: lab_vm_password
       changed_when: "'changed' in lab_vm_password.stdout"
 
-- name: Read the agents before a restart
-  hosts: hub
-  gather_facts: true
-  gather_subset: [min]
-  tags: [vms]
-  tasks:
-    - name: List the agents
-      when: (lab_update_vms + lab_restart_vms) | length > 0
+    - name: Join the tailnet
+      when: lab_mode != 'stop'
       ansible.builtin.include_role:
-        name: fleet_ready
-        tasks_from: snapshot
+        name: tailnet
 
-- name: Agents
-  hosts: vms_update:vms_restart:vms_install
+    - name: Read what the apply asks the VM
+      when: lab_applies
+      ansible.builtin.include_role:
+        name: cluster
+        tasks_from: vm
+
+- name: The VM of NATS and the controller
+  hosts: vm_controller
   gather_facts: false
   become: true
   tags: [vms]
+  tasks:
+    - name: Set up the certificate, the units and the first configs
+      when: lab_applies
+      ansible.builtin.include_role:
+        name: hub_vm
+
+# A stop of the VM stops both, so this play finds no host then.
+- name: Restart, stop or start NATS and the controller
+  hosts: vm_controller
+  gather_facts: false
+  become: true
+  tags: [nats, controller]
+  tasks:
+    - name: Restart, stop or start each unit
+      when: not lab_applies
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: "{{ {'restart': 'restarted', 'stop': 'stopped', 'start': 'started'}[lab_mode] }}"
+      loop: >-
+        {{ (['osapi-nats'] if 'all' in ansible_run_tags or 'nats' in ansible_run_tags else [])
+           + (['osapi-controller'] if 'all' in ansible_run_tags or 'controller' in ansible_run_tags else []) }}
+
+- name: Write the cluster file
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [vms]
   roles:
-    - lab_agent
+    - role: cluster
+      when: lab_applies
+
+- name: Install and update osapi
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [vms]
+  tasks:
+    - name: Apply the cluster file
+      when: lab_applies
+      ansible.builtin.include_role:
+        name: cluster
+        tasks_from: apply
+
+- name: Restart the agents
+  hosts: vms_restart
+  gather_facts: false
+  become: true
+  tags: [vms]
+  tasks:
+    - name: Restart the agent
+      ansible.builtin.systemd_service:
+        name: osapi-agent
+        state: restarted
+
+# After the apply, which writes the config of the client.
+- name: The configs of this machine
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tags: [client, vms]
+  roles:
+    - client
 
 # After NATS or the controller restarts, each agent connects again: the run
 # waits for each to be Ready, as it does after a change to the VMs.
 - name: Wait for the agents
-  hosts: hub
-  gather_facts: true
-  gather_subset: [min]
+  hosts: localhost
+  connection: local
+  gather_facts: false
   tags: [vms, nats, controller]
-  environment:
-    PATH: "{{ lab_hub_path }}"
   roles:
     - role: fleet_ready
       when: lab_mode != 'stop'
@@ -237,24 +292,11 @@
         vm_check_since: "{{ hostvars['localhost'].lab_run_started }}"
       when: lab_mode != 'stop' and inventory_hostname in (lab_targets | map(attribute='name'))
 
-# No connection: local here: it would also apply to the tasks that the client
-# role delegates to the hub. The implicit localhost runs locally anyway.
-- name: The configs of this machine
-  hosts: localhost
-  gather_facts: false
-  tags: [client, vms]
-  roles:
-    - client
-
-# The nats CLI connects as the cli user, as `.envrc` sets it for a person.
 - name: Consumers
   hosts: localhost
   connection: local
   gather_facts: false
   tags: [vms]
-  environment:
-    NATS_URL: "{{ lab_nats_url }}"
-    NATS_CREDS: "{{ lab_nats_creds_dir }}/cli.creds"
   roles:
     - role: nats_consumers
       when: lab_mode in ['deploy', 'rebuild']

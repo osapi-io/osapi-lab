@@ -102,6 +102,9 @@ start *targets:
 # Run playbooks/lab.yml in a mode on targets: nats, controller, ui (the
 # controller), jaeger, hub (the three), vms, client, or a VM's name. With no
 # target, each component and each VM. -e and -- arguments go to Ansible.
+#
+# osapi cluster apply updates NATS and the controller together, with the VM that
+# they run on. So a deploy or a bump of one of them is a run on that VM.
 [private]
 _lab mode *targets:
     #!/usr/bin/env bash
@@ -112,6 +115,21 @@ _lab mode *targets:
     while [ $# -gt 0 ]; do
         t=$1
         shift
+        case "$t" in
+            nats | controller | ui | hub)
+                case "{{ mode }}" in
+                    rebuild)
+                        echo "rebuild takes VMs: just rebuild hub-1 makes a new cluster, and replaces each VM" >&2
+                        exit 1
+                        ;;
+                    deploy | bump)
+                        vms+=(hub-1) tags+=(vms)
+                        if [ "$t" = hub ]; then tags+=(jaeger); fi
+                        continue
+                        ;;
+                esac
+                ;;
+        esac
         case "$t" in
             # -e and --extra-vars take the next word as their value.
             -e | --extra-vars)
@@ -141,7 +159,8 @@ int *vms:
     osapi="${LAB_OSAPI:-{{ justfile_directory() }}/../osapi}"
     vms="{{ vms }}"
     if [ -z "$vms" ]; then
-        vms=$(awk '/^lab_vms:/ {on=1; next} on && /^[^ #-]/ {on=0} on && /- name:/ {print $3}' ansible/group_vars/all.yml)
+        # Not hub-1: the write tests change the host that serves each run.
+        vms=$(awk '/^lab_vms:/ {on=1; next} on && /^[^ #-]/ {on=0} on && /- name:/ && $3 != "hub-1" {print $3}' ansible/group_vars/all.yml)
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
@@ -170,7 +189,7 @@ int *vms:
         local vm=$1 client log
         for client in $clients; do
             log="$logs/$vm-$client.log"
-            if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/cli.yaml \
+            if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
@@ -247,10 +266,23 @@ teardown:
 build:
     just ansible-run build
 
-# Show the hub's recent logs: nats and controller, or the ones named, such as `just logs jaeger vm-ubuntu-1`
+# Show the recent logs: nats and controller, or the ones named, such as `just logs jaeger vm-ubuntu-1`
 [group('lab')]
 logs *names:
     just ansible-run logs {{ if names == "" { "" } else { "-e lab_logs=" + replace(names, " ", ",") } }}
+
+# Run the nats CLI on the NATS of the lab, as the user of the controller, such as `just nats stream info osapi-JOBS`
+[group('lab')]
+nats *args:
+    #!/usr/bin/env bash
+    # The credentials come over SSH, and stay on this machine only while the
+    # command runs.
+    set -euo pipefail
+    creds=$(mktemp)
+    trap 'rm -f "$creds"' EXIT
+    ssh -F .lab/ssh/config hub-1 sudo cat /var/lib/osapi/controller/nats-auth/controller.creds > "$creds"
+    host=$(ssh -F .lab/ssh/config -G hub-1 | awk '$1 == "hostname" {print $2}')
+    NATS_URL="tls://$host:4222" NATS_CREDS="$creds" nats {{ args }}
 
 # Hold the lab for a session, such as `just lock osapi-1139`: wait while another run or session holds it. Each recipe that runs with LAB_SESSION=<name> keeps it, and only `just unlock <name>` gives it back
 [group('lab')]

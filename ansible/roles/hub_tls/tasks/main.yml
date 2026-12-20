@@ -1,7 +1,7 @@
 ---
-# The hub's Tailscale certificate, which the API, NATS and Jaeger serve. Each
-# connection to them checks it against the tailnet name. Each process restarts
-# when the certificate is not the one it started on.
+# The hub's Tailscale certificate, which Jaeger serves. Each connection to it
+# checks the certificate against the tailnet name. Jaeger restarts when the
+# certificate is not the one it started on.
 
 - name: Create the certificate's directory
   ansible.builtin.file:

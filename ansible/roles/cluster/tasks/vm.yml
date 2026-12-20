@@ -1,0 +1,17 @@
+---
+# Reads what main.yml asks each VM. Changes nothing. Runs on each VM.
+
+# osapi install writes one line for each component, with the SHA-256 of its
+# binary, as its last step. A VM that was cloned again has no such file.
+- name: Read the build of each component of the VM
+  ansible.builtin.shell: cat /var/lib/osapi/osapi.sha256 2>/dev/null || true
+  register: cluster_vm_builds
+  changed_when: false
+  check_mode: false
+
+# Each type of key: osapi can ask for a different type than OpenSSH does.
+- name: Read the host keys of the VM
+  ansible.builtin.shell: cut -d' ' -f1,2 /etc/ssh/ssh_host_*_key.pub
+  register: cluster_vm_keys
+  changed_when: false
+  check_mode: false

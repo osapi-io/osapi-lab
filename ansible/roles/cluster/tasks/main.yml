@@ -1,0 +1,85 @@
+---
+# Writes the cluster file of osapi cluster apply, and decides whether the run must
+# apply it: cluster_needed, which apply.yml reads. Runs on the machine running
+# Ansible, after vm.yml on each VM and hub_vm on the VM of the controller.
+
+- name: List the behaviors of the build
+  ansible.builtin.command:
+    argv: ["{{ lab_state }}/bin/osapi-darwin-arm64", dsl, behavior, list, --json]
+  register: cluster_behavior_list
+  changed_when: false
+  check_mode: false
+
+- name: Create the directories of the apply
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: ["{{ lab_cluster_file | dirname }}", "{{ cluster_dir }}/home/.ssh"]
+
+# Each behavior is in the list of each VM, so the lab tests each one through the
+# root broker, as CI does.
+- name: Write the cluster file
+  ansible.builtin.template:
+    src: cluster.yaml.j2
+    dest: "{{ lab_cluster_file }}"
+    mode: "0600"
+  vars:
+    cluster_behaviors: "{{ (cluster_behavior_list.stdout | from_json)['items'] | map(attribute='name') | list }}"
+
+- name: Write the host keys of the VMs
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: "{{ cluster_dir }}/home/.ssh/known_hosts"
+    mode: "0600"
+
+- name: Read the files that decide whether to apply
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    checksum_algorithm: sha256
+  loop:
+    - "{{ lab_cluster_file }}"
+    - "{{ lab_state }}/bin/osapi-linux-arm64"
+    - "{{ lab_client_config }}"
+  register: cluster_stat
+
+- name: Read the cluster file of the last apply
+  ansible.builtin.command: cat {{ (cluster_dir ~ '/applied') | quote }}
+  register: cluster_applied
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Find the VMs with a component that does not run this build
+  ansible.builtin.set_fact:
+    cluster_behind: >-
+      {%- set out = [] -%}
+      {%- for vm in lab_vms -%}
+        {%- for role in vm.roles | default(['agent']) -%}
+          {%- if (role ~ ' ' ~ cluster_stat.results[1].stat.checksum) not in hostvars[vm.name].cluster_vm_builds.stdout_lines -%}
+            {%- set _ = out.append(vm.name) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ out | unique }}
+
+# An apply makes a new admin token each time, so a run that has nothing to do
+# does not apply. The config of the client pins the certificate of the API, so a
+# new certificate needs an apply too.
+- name: Decide whether to apply
+  no_log: true
+  ansible.builtin.set_fact:
+    cluster_needed: >-
+      {{ cluster_applied.stdout != cluster_stat.results[0].stat.checksum
+         or cluster_behind | length > 0
+         or cluster_client.tls.fingerprint | default('') | lower != hostvars[lab_controller_vm].hub_vm_cert.stdout_lines | last | lower
+         or cluster_token_days | int < cluster_token_renew_days | int }}
+  vars:
+    cluster_client: >-
+      {{ (lookup('ansible.builtin.file', lab_client_config) | from_yaml).controller.client
+         if cluster_stat.results[2].stat.exists else {} }}
+    cluster_token_payload: >-
+      {{ (cluster_client.security.bearer_token | default('..')).split('.')[1] | replace('-', '+') | replace('_', '/') }}
+    cluster_token_days: >-
+      {{ (((cluster_token_payload ~ '==') | b64decode | from_json).exp | default(0) | int
+          - now().timestamp() | int) // 86400 if cluster_token_payload else 0 }}

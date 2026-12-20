@@ -9,18 +9,19 @@
 # failed. osapi-io/osapi#1154 makes NATS remove an idle consumer by itself, so
 # the lab removes none: its nats CLI connects as the controller's user, which
 # may list the consumers and not delete them.
-# Runs on the machine running Ansible, with the nats CLI as the cli user.
+# Runs on the machine running Ansible, through `just nats`.
 
 - name: List the running agents
   ansible.builtin.command:
-    argv: ["{{ lab_state }}/bin/osapi", -f, "{{ lab_state }}/config/cli.yaml", client, agent, list, --json]
+    argv: "{{ lab_cli + ['client', 'agent', 'list', '--json'] }}"
   register: nats_consumers_agents
   changed_when: false
   check_mode: false
 
 - name: List the consumers of the jobs stream
   ansible.builtin.command:
-    argv: [nats, consumer, ls, "{{ nats_consumers_stream }}", -n]
+    argv: [just, nats, consumer, ls, "{{ nats_consumers_stream }}", -n]
+    chdir: "{{ lab_root }}"
   register: nats_consumers_list
   changed_when: false
   check_mode: false

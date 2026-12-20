@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# What the lab sets for osapi-{{ item }} beside the unit of osapi install.
+{% if item == 'controller' %}
+[Unit]
+# The controller dials NATS by the name of the VM on the tailnet.
+Wants=tailscale-online.target
+After=tailscale-online.target
+
+{% endif %}
+[Service]
+# The certificate of the VM on the tailnet. The service is not root, and systemd
+# reads the files one time, when the unit starts.
+LoadCredential=tls.crt:{{ lab_controller_tls }}/tls.crt
+LoadCredential=tls.key:{{ lab_controller_tls }}/tls.key
+{% if item == 'controller' %}
+# Where a person sees the traces, which the cluster file has no key for.
+Environment=OSAPI_TELEMETRY_TRACING_URL={{ lab_tracing_view_url }}
+{% endif %}

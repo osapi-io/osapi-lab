@@ -1,7 +1,47 @@
 ---
-# The hub's recent logs: nats and controller, or the components that
-# lab_logs names, such as jaeger or vm-ubuntu-1. Changes nothing.
-- name: Logs
+# The recent logs of nats and controller, or of the components that lab_logs
+# names, such as jaeger or vm-ubuntu-1. Changes nothing.
+- name: Find the running VMs
+  hosts: hub
+  gather_facts: true
+  gather_subset: [min]
+  environment:
+    PATH: "{{ lab_hub_path }}"
+  tasks:
+    - name: Find the running VMs
+      ansible.builtin.include_role:
+        name: vm_inventory
+        tasks_from: find
+
+- name: The logs of NATS and the controller
+  hosts: vm_controller
+  gather_facts: false
+  become: true
+  vars:
+    lab_logs: nats,controller
+  tasks:
+    - name: Read the last lines of each log
+      ansible.builtin.command:
+        argv:
+          - journalctl
+          - --quiet
+          - --no-pager
+          - -o
+          - cat
+          - -u
+          - "osapi-{{ item }}"
+          - -n
+          - "{{ lab_log_lines | default(40) }}"
+      loop: "{{ lab_logs.split(',') | map('trim') | select('in', ['nats', 'controller']) | list }}"
+      register: logs_out
+      changed_when: false
+      check_mode: false
+
+    - name: Show them
+      ansible.builtin.debug:
+        msg: "{{ logs_out.results | map(attribute='stdout_lines') | list }}"
+
+- name: The logs of the hub
   hosts: hub
   gather_facts: true
   gather_subset: [min]
@@ -15,7 +55,7 @@
           - -n
           - "{{ lab_log_lines | default(40) }}"
           - "{{ lab_hub_state_abs }}/log/{{ item }}.log"
-      loop: "{{ lab_logs.split(',') | map('trim') | select | list }}"
+      loop: "{{ lab_logs.split(',') | map('trim') | select | reject('in', ['nats', 'controller']) | list }}"
       register: logs_out
       changed_when: false
       check_mode: false

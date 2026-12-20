@@ -1,15 +1,37 @@
 ---
-# Remove the lab from the hub: the VMs, the NATS server and controller, the
-# trace collector, the firewall entry and the hub's state directory. Safe to
-# run again, and on a hub that never ran the lab.
+# Remove the lab from the hub: the VMs, with NATS and the controller in one of
+# them, the trace collector with its firewall entry, and the hub's state
+# directory. Each VM that runs logs out of the tailnet first, which frees its
+# name. Safe to run again, and on a hub that never ran the lab.
 #
 # Kept unless asked: the images the VMs are cloned from, with the records of
 # what each was baked from, which take the longest to rebuild
 # (-e lab_teardown_images=true), and this machine's .lab,
-# which holds the lab's NATS operator and keys (-e lab_teardown_local=true).
+# which holds the SSH key of the VMs, the auth key of the tailnet and the admin
+# token (-e lab_teardown_local=true).
 # Removing the firewall entry needs passwordless sudo.
 - name: Lock
   ansible.builtin.import_playbook: lock.yml
+- name: Find the running VMs
+  hosts: hub
+  gather_facts: true
+  gather_subset: [min]
+  environment:
+    PATH: "{{ lab_hub_path }}"
+  tasks:
+    - name: Find the running VMs
+      ansible.builtin.include_role:
+        name: vm_inventory
+        tasks_from: find
+- name: Free the names of the VMs
+  hosts: vms
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Log out of the tailnet
+      ansible.builtin.include_role:
+        name: tailnet
+        tasks_from: leave
 - name: Teardown the hub
   hosts: hub
   gather_facts: true
@@ -19,13 +41,12 @@
   vars:
     teardown_labels: >-
       {{ (lab_vms | map(attribute='name') | map('regex_replace', '^', lab_vm_label_prefix) | list)
-         + [lab_labels.controller, lab_labels.nats, lab_labels.jaeger] }}
+         + [lab_labels.jaeger] }}
     teardown_firewall_apps:
-      - "{{ lab_hub_state_abs }}/bin/osapi-darwin-arm64"
       - "{{ lab_hub_state_abs }}/bin/jaeger"
   tasks:
     # bootout first, so launchd does not start a VM or a process again while it
-    # is being removed. The VMs go before NATS, so their agents stop first.
+    # is being removed.
     - name: Stop each VM
       ansible.builtin.shell: |
         launchctl print "gui/$(id -u)/{{ item }}" >/dev/null 2>&1 || exit 0
@@ -61,7 +82,7 @@
       when: lab_teardown_images | default(false) | bool
       loop: "{{ teardown_tart.stdout_lines | select('match', '^img-') | list }}"
 
-    - name: Check the firewall entries for the osapi build and the trace collector
+    - name: Check the firewall entry of the trace collector
       ansible.builtin.command: /usr/libexec/ApplicationFirewall/socketfilterfw --getappblocked {{ item }}
       register: teardown_firewall
       changed_when: false
@@ -69,7 +90,7 @@
       failed_when: false
       loop: "{{ teardown_firewall_apps }}"
 
-    - name: Remove the firewall entries for the osapi build and the trace collector
+    - name: Remove the firewall entry of the trace collector
       when:
         - item.rc == 0
         - "'not part of' not in item.stdout"
