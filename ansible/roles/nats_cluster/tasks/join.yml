@@ -63,21 +63,11 @@
         group: osapi
         mode: "0600"
 
-    - name: Stop the agent
+    # The agent joins again because the join string is a different one.
+    - name: Restart the agent
       ansible.builtin.systemd_service:
         name: osapi-agent
-        state: stopped
-
-    # With it, the agent connects as it did, and does not read the join string.
-    - name: Forget the join before
-      ansible.builtin.file:
-        path: /var/lib/osapi/agent/pki/nats-join.json
-        state: absent
-
-    - name: Start the agent
-      ansible.builtin.systemd_service:
-        name: osapi-agent
-        state: started
+        state: restarted
 
     - name: Record the NATS that the agent joined
       ansible.builtin.copy:
