@@ -1,0 +1,56 @@
+---
+# Puts the controller back on the one NATS server of osapi, and removes each
+# unit, port and file of the cluster but its stores. A run that stopped in the
+# middle can do it again: the directory goes last. Runs on the VM of the
+# controller.
+
+- name: Look for a cluster
+  ansible.builtin.stat:
+    path: "{{ nats_cluster_dir }}"
+  register: nats_cluster_there
+
+- name: Go back to one server
+  when: nats_cluster_there.stat.exists
+  block:
+    - name: Say that the lab leaves the cluster mode
+      when: lab_nats == 'single'
+      ansible.builtin.debug:
+        msg: The run has no lab_nats=cluster, so the lab goes back to one NATS server, and each agent joins again.
+
+    - name: Look for the unit and the first config of the controller
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: ["{{ nats_cluster_unit }}", "{{ nats_cluster_dir }}/controller.yaml"]
+      register: nats_cluster_files
+
+    - name: Stop each server of the cluster
+      when: nats_cluster_files.results[0].stat.exists
+      ansible.builtin.systemd_service:
+        name: osapi-lab-nats@{{ item }}
+        state: stopped
+        enabled: false
+      loop: [1, 2, 3]
+
+    - name: Put the first config of the controller back
+      when: nats_cluster_files.results[1].stat.exists
+      ansible.builtin.command:
+        argv: [cp, --preserve, "{{ nats_cluster_dir }}/controller.yaml", "{{ nats_cluster_controller_config }}"]
+      changed_when: true
+
+    - name: Remove the unit, nats-server and the hold on the NATS of osapi
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: ["{{ nats_cluster_unit }}", "{{ nats_cluster_binary }}", "{{ nats_cluster_dir }}/on"]
+
+    - name: Run NATS and the controller of osapi
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: restarted
+        daemon_reload: true
+      loop: [osapi-nats, osapi-controller]
+
+    - name: Remove the directory of the cluster
+      ansible.builtin.file:
+        path: "{{ nats_cluster_dir }}"
+        state: absent

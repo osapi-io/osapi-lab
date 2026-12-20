@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+[Unit]
+Description=NATS server %i of the cluster of the lab
+After=network.target
+
+[Service]
+User=osapi-nats
+StateDirectory=osapi-lab/nats-%i
+StateDirectoryMode=0700
+# The certificate of the VM on the tailnet, which hub_vm renews.
+LoadCredential=tls.crt:{{ lab_controller_tls }}/tls.crt
+LoadCredential=tls.key:{{ lab_controller_tls }}/tls.key
+ExecStart={{ nats_cluster_binary }} -c {{ nats_cluster_dir }}/%i.conf
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

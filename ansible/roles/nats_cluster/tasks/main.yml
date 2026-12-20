@@ -1,0 +1,127 @@
+---
+# Puts the controller on a cluster of three NATS servers, with the steps that
+# osapi's docs give an admin with a cluster (operate/nats.md, "A cluster of
+# servers"). The servers run on this VM too, so this shows that osapi moves to a
+# different server, and not that a cluster survives a host. osapi cluster apply
+# made the stack with the NATS of osapi first. The new store has no Cluster spec,
+# so the Cluster reconciler does not put the config of the controller back. Runs
+# on the VM of the controller, after build.yml.
+
+- name: Create the directory of the cluster
+  ansible.builtin.file:
+    path: "{{ nats_cluster_dir }}"
+    state: directory
+    mode: "0755"
+
+# remove.yml puts it back.
+- name: Keep the config of the controller for the way back
+  ansible.builtin.command:
+    argv: [cp, --preserve, "{{ nats_cluster_controller_config }}", "{{ nats_cluster_dir }}/controller.yaml"]
+    creates: "{{ nats_cluster_dir }}/controller.yaml"
+
+- name: Copy nats-server
+  ansible.builtin.copy:
+    src: "{{ lab_state }}/bin/nats-server-linux-arm64"
+    dest: "{{ nats_cluster_binary }}"
+    mode: "0755"
+  register: nats_cluster_copied
+
+# osapi signs it again for a new build, so each run copies it.
+- name: Copy the operator of osapi
+  ansible.builtin.copy:
+    src: /var/lib/osapi/nats/pki/nats-auth/resolver.conf
+    dest: "{{ nats_cluster_dir }}/resolver.conf"
+    remote_src: true
+    owner: root
+    group: osapi-nats
+    mode: "0640"
+  register: nats_cluster_resolver
+
+- name: Write the config of each server
+  ansible.builtin.template:
+    src: server.conf.j2
+    dest: "{{ nats_cluster_dir }}/{{ item }}.conf"
+    mode: "0644"
+  loop: [1, 2, 3]
+  register: nats_cluster_confs
+
+- name: Write the unit of the servers
+  ansible.builtin.template:
+    src: osapi-lab-nats@.service.j2
+    dest: "{{ nats_cluster_unit }}"
+    mode: "0644"
+  register: nats_cluster_unit_written
+
+# The drop-in of osapi-nats (the hub_vm role) holds it back while this file
+# exists: the unit of the controller wants osapi-nats, and both listen on 4222.
+- name: Hold the NATS of osapi back
+  ansible.builtin.copy:
+    dest: "{{ nats_cluster_dir }}/on"
+    content: ""
+    mode: "0644"
+
+- name: Stop the NATS of osapi
+  ansible.builtin.systemd_service:
+    name: osapi-nats
+    state: stopped
+
+- name: Run each server
+  vars:
+    nats_cluster_changed: >-
+      {{ nats_cluster_copied is changed or nats_cluster_resolver is changed
+         or nats_cluster_confs is changed or nats_cluster_unit_written is changed
+         or hub_vm_cert is changed }}
+  ansible.builtin.systemd_service:
+    name: osapi-lab-nats@{{ item }}
+    state: "{{ 'restarted' if nats_cluster_changed else 'started' }}"
+    enabled: true
+    daemon_reload: true
+  loop: [1, 2, 3]
+
+# The three URLs of the controller and of the join, and three replicas of each
+# stream and bucket.
+- name: Read the config of the controller
+  ansible.builtin.slurp:
+    src: "{{ nats_cluster_dir }}/controller.yaml"
+  register: nats_cluster_before
+  no_log: true
+
+- name: Give the controller the cluster
+  no_log: true
+  diff: false
+  vars:
+    nats_cluster_urls: "{{ lab_nats_ports | map('regex_replace', '^', 'tls://' ~ lab_controller_addr ~ ':') | list }}"
+    nats_cluster_settings:
+      controller:
+        nats:
+          urls: "{{ nats_cluster_urls }}"
+        join:
+          urls: "{{ nats_cluster_urls }}"
+      nats:
+        replicas: 3
+  ansible.builtin.copy:
+    dest: "{{ nats_cluster_controller_config }}"
+    content: "{{ nats_cluster_before.content | b64decode | from_yaml | combine(nats_cluster_settings, recursive=true) | to_nice_yaml }}"
+    owner: osapi-controller
+    group: osapi-controller
+    mode: "0600"
+  register: nats_cluster_config
+
+# JetStream of a cluster answers only when it has a leader. The user of the
+# setup may change the streams and the buckets, and the controller's may not.
+- name: Make the streams and the buckets on the cluster
+  ansible.builtin.command:
+    argv: [/usr/local/bin/osapi, -f, "{{ nats_cluster_controller_config }}", nats, setup, --json]
+  environment:
+    OSAPI_CONTROLLER_NATS_AUTH_TYPE: creds
+    OSAPI_CONTROLLER_NATS_AUTH_CREDS_FILE: /var/lib/osapi/nats/pki/nats-auth/setup.creds
+  register: nats_cluster_setup
+  until: nats_cluster_setup.rc == 0
+  retries: 30
+  delay: 2
+  changed_when: false
+
+- name: Run the controller on the cluster
+  ansible.builtin.systemd_service:
+    name: osapi-controller
+    state: "{{ 'restarted' if nats_cluster_config is changed else 'started' }}"

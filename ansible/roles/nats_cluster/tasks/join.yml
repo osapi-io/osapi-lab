@@ -1,0 +1,86 @@
+---
+# Lets the agent of one VM join again when it joined a NATS that is not the one of
+# the run: after a change of the mode, or after osapi cluster apply joined a new
+# clone to the NATS of osapi in the cluster mode. The steps are those of osapi's
+# docs (operate/join.md, "Move hosts to a different NATS server"). The agent keeps
+# its keys, so it is the same machine in each mode. Runs on each VM.
+
+# A new clone has no record: it joined the NATS of osapi.
+- name: Read the NATS that the agent joined
+  ansible.builtin.command: cat /etc/osapi-lab/nats-mode
+  register: nats_cluster_joined
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Decide whether the agent joins again
+  ansible.builtin.set_fact:
+    nats_cluster_join: "{{ (nats_cluster_joined.stdout | default('', true) or 'single') != lab_nats }}"
+
+- name: Join again
+  when: nats_cluster_join
+  block:
+    - name: Make a join token for the agent
+      delegate_to: "{{ lab_controller_vm }}"
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/osapi
+          - -f
+          - /etc/osapi/controller.yaml
+          - controller
+          - join
+          - token
+          - create
+          - --uses
+          - "1"
+          - --expires
+          - 10m
+          - --json
+      register: nats_cluster_token
+      until: nats_cluster_token.rc == 0
+      retries: 15
+      delay: 2
+      changed_when: true
+      no_log: true
+
+    - name: Read the config of the agent
+      ansible.builtin.slurp:
+        src: /etc/osapi/osapi.yaml
+      register: nats_cluster_agent
+      no_log: true
+
+    - name: Give the agent the join string
+      no_log: true
+      diff: false
+      vars:
+        nats_cluster_agent_join:
+          agent:
+            join: "{{ (nats_cluster_token.stdout | from_json)['join'] }}"
+      ansible.builtin.copy:
+        dest: /etc/osapi/osapi.yaml
+        content: "{{ nats_cluster_agent.content | b64decode | from_yaml | combine(nats_cluster_agent_join, recursive=true) | to_nice_yaml }}"
+        owner: osapi
+        group: osapi
+        mode: "0600"
+
+    - name: Stop the agent
+      ansible.builtin.systemd_service:
+        name: osapi-agent
+        state: stopped
+
+    # With it, the agent connects as it did, and does not read the join string.
+    - name: Forget the join before
+      ansible.builtin.file:
+        path: /var/lib/osapi/agent/pki/nats-join.json
+        state: absent
+
+    - name: Start the agent
+      ansible.builtin.systemd_service:
+        name: osapi-agent
+        state: started
+
+    - name: Record the NATS that the agent joined
+      ansible.builtin.copy:
+        dest: /etc/osapi-lab/nats-mode
+        content: "{{ lab_nats }}\n"
+        mode: "0644"

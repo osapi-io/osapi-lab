@@ -1,0 +1,12 @@
+---
+# nats-server at the version that go.mod of osapi pins, for the VM. Runs on the
+# machine running Ansible.
+- name: Compile nats-server
+  ansible.builtin.command:
+    argv: [mise, exec, --, go, build, -o, "{{ lab_state }}/bin/nats-server-linux-arm64", github.com/nats-io/nats-server/v2]
+    chdir: "{{ lab_osapi_dir | expanduser }}"
+  environment:
+    CGO_ENABLED: "0"
+    GOOS: linux
+    GOARCH: arm64
+  changed_when: false

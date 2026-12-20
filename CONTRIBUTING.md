@@ -218,6 +218,27 @@ of VMs. A run waits until each agent that it changed is `Ready` again.
 VMs in `lab_only` and the parts as tags. An argument that starts with `-` goes
 to Ansible, such as `just deploy vms -e build_force=true`.
 
+### Run the lab on a NATS cluster
+
+The lab has one NATS server, the one of osapi. `-e lab_nats=cluster` gives it
+three servers on `hub-1`, as an admin with a cluster runs them:
+
+```bash
+just deploy -e lab_nats=cluster                 # three servers, and each agent joins again
+just int ubuntu-1                               # the same suite
+ssh -F .lab/ssh/config hub-1 sudo systemctl stop osapi-lab-nats@1
+osapi client node hostname get --target ubuntu-1   # still answers
+just deploy                                     # back to one server
+```
+
+Each `deploy`, `bump` and `rebuild` puts the lab in the mode that it names, and
+one server is the default. Thus give the option in each of these runs of a
+session.
+
+Each mode has its own store. The first run of a mode starts with no jobs and no
+audit log. The store of the other mode stays, and the lab uses it again after
+the next change.
+
 ### One run at a time
 
 Only one run can change the images and the VMs. `deploy`, `bump`, `rebuild`,

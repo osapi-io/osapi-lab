@@ -1,0 +1,9 @@
+---
+# The state of the cluster on the VM of the controller. It exists only in the
+# cluster mode, so each task that asks for the mode of the lab reads it.
+nats_cluster_dir: /etc/osapi-lab/nats
+# The stores of the servers. They stay when the lab goes back to one server.
+nats_cluster_store: /var/lib/osapi-lab
+nats_cluster_controller_config: /etc/osapi/controller.yaml
+nats_cluster_unit: /etc/systemd/system/osapi-lab-nats@.service
+nats_cluster_binary: /usr/local/bin/nats-server

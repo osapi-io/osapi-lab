@@ -1,8 +1,8 @@
 ---
 # Waits until the controller reports the agent of each VM of the run Ready, and
-# a new process for each agent that the run restarted or gave a new build. The
-# controller can report the old process as Ready for some seconds after a
-# restart, so that wait is for a different started_at as well as Ready.
+# a new process for each agent that the run restarted, gave a new build, or let
+# join again. The controller can report the old process as Ready for some seconds
+# after a restart, so that wait is for a different started_at as well as Ready.
 # Runs on the machine running Ansible.
 
 - name: Wait for each agent that started again to be a new process, Ready
@@ -16,7 +16,10 @@
       {{ (fleet_ready_after.stdout | default('{"items": []}', true) | from_json)['items']
          | selectattr('hostname', 'equalto', item) | selectattr('state', 'equalto', 'Ready')
          | map(attribute='started_at') | list }}
-  loop: "{{ (groups['vms_restart'] | default([]) + cluster_behind | default([])) | unique | list }}"
+  loop: >-
+    {{ (groups['vms_restart'] | default([]) + cluster_behind | default([])
+        + (groups['vms'] | default([]) | map('extract', hostvars) | selectattr('nats_cluster_join', 'defined')
+           | selectattr('nats_cluster_join') | map(attribute='inventory_hostname') | list)) | unique | list }}
   register: fleet_ready_after
   until: >-
     fleet_ready_after.rc == 0
