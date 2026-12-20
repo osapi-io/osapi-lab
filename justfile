@@ -150,7 +150,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab but hub-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
+# Run osapi's integration suite against each VM of the lab but hub-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -166,10 +166,21 @@ int *vms:
     mkdir -p "$logs"
     # The suite needs about 21 minutes on a VM of the lab: more than go test's
     # default of 10m, and than the 20m of osapi's go-int workflow.
-    # Each VM runs the suite one time for each client: the CLI, and the SDK,
-    # which sends each request of the CLI through its typed method for the
-    # operation, as osapi's go-int workflow does.
-    clients="${LAB_INT_CLIENTS:-cli sdk}"
+    # The suite has two clients: the CLI, and the SDK, which sends each request
+    # of the CLI through its typed method for the operation, as osapi's go-int
+    # workflow does. One VM runs both. Two or more VMs take one each, in turn,
+    # so both clients run in the time of one. LAB_INT_CLIENTS="cli sdk" runs
+    # both on each VM.
+    clients_of() {
+        local vm i=0
+        if [ -n "${LAB_INT_CLIENTS:-}" ]; then echo "$LAB_INT_CLIENTS"; return; fi
+        if [ "$(wc -w <<< "$vms")" -eq 1 ]; then echo "cli sdk"; return; fi
+        for vm in $vms; do
+            if [ "$vm" = "$1" ]; then break; fi
+            i=$((i + 1))
+        done
+        if [ $((i % 2)) -eq 0 ]; then echo cli; else echo sdk; fi
+    }
     # A run of the lab that names no mode goes back to one server, so the output
     # tells which NATS the suite ran against.
     if ! nats=$(ssh -F .lab/ssh/config hub-1 '[ ! -e /etc/osapi-lab/nats/on ] && echo one server || echo cluster'); then
@@ -194,13 +205,13 @@ int *vms:
     # records of the agent's policy on the VM through it.
     chain() {
         local vm=$1 client log
-        for client in $clients; do
+        for client in $(clients_of "$vm"); do
             log="$logs/$vm-$client.log"
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
-                GOFLAGS=-timeout=30m mise exec -- just go-unit-int) > "$log" 2>&1; then
+                GOFLAGS="-timeout=30m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1; then
                 echo ok > "${log%.log}.result"
             else
                 echo fail > "${log%.log}.result"
@@ -229,15 +240,15 @@ int *vms:
     started=$(date +%s)
     trap stop INT TERM
     for vm in $vms; do
-        for client in $clients; do rm -f "$logs/$vm-$client.result"; done
+        for client in $(clients_of "$vm"); do rm -f "$logs/$vm-$client.result"; done
         chain "$vm" &
         pids+=($!)
-        echo "== $vm started: $logs/$vm-<client>.log"
+        echo "== $vm started ($(clients_of "$vm")): $logs/$vm-<client>.log"
     done
     wait
     failed=()
     for vm in $vms; do
-        for client in $clients; do
+        for client in $(clients_of "$vm"); do
             log="$logs/$vm-$client.log"
             if [ "$(cat "${log%.log}.result" 2>/dev/null)" = ok ]; then
                 echo "   ok    $vm ($client)  $log"
