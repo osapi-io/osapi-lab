@@ -188,6 +188,13 @@ int *vms:
         exit 1
     fi
     echo "== NATS: $nats"
+    # A log of an earlier run would read as a result of this one. Each client
+    # of this run has a log from the start, so int_summary of osapi-mcp knows
+    # a client that did not run yet from a client that this run does not have.
+    for vm in $vms; do
+        rm -f "$logs/$vm"-{cli,sdk}.{log,result}
+        for client in $(clients_of "$vm"); do : > "$logs/$vm-$client.log"; done
+    done
     # Build osapi and the suite one time before the VMs start. Each run then
     # finds both in the build cache, and a build error shows one time.
     echo "== build"
@@ -199,7 +206,8 @@ int *vms:
     fi
     # The VMs run at the same time. The clients of one VM run in sequence,
     # because they write the same host. Each run writes its result next to
-    # its log.
+    # its log. go test passes when LAB_INT_RUN matches no test, so its log
+    # decides that.
     # OSAPI_INTEGRATION_HOST_SHELL is how the suite reaches the VM as a user
     # with passwordless sudo, as just ssh does: the report of verify reads the
     # records of the agent's policy on the VM through it.
@@ -211,7 +219,8 @@ int *vms:
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
-                GOFLAGS="-timeout=30m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1; then
+                GOFLAGS="-timeout=30m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1 &&
+                ! grep -qF '[no tests to run]' "$log"; then
                 echo ok > "${log%.log}.result"
             else
                 echo fail > "${log%.log}.result"
@@ -240,7 +249,6 @@ int *vms:
     started=$(date +%s)
     trap stop INT TERM
     for vm in $vms; do
-        for client in $(clients_of "$vm"); do rm -f "$logs/$vm-$client.result"; done
         chain "$vm" &
         pids+=($!)
         echo "== $vm started ($(clients_of "$vm")): $logs/$vm-<client>.log"
@@ -254,7 +262,7 @@ int *vms:
                 echo "   ok    $vm ($client)  $log"
             else
                 echo "   FAIL  $vm ($client)  $log"
-                grep -E '^\s+--- FAIL' "$log" 2>/dev/null | head -10
+                grep -E '^\s+--- FAIL|\[no tests to run\]' "$log" 2>/dev/null | head -10
                 failed+=("$vm/$client")
             fi
         done
