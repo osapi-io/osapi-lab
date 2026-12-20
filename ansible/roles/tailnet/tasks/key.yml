@@ -1,0 +1,17 @@
+---
+# Refuses a run that has no auth key of the tailnet. Reads only its size.
+- name: Check the auth key of the tailnet
+  delegate_to: localhost
+  become: false
+  ansible.builtin.stat:
+    path: "{{ lab_tailnet_key }}"
+    get_checksum: false
+  register: tailnet_key
+
+- name: Refuse to run with no auth key
+  ansible.builtin.assert:
+    that: tailnet_key.stat.exists and tailnet_key.stat.size > 0
+    fail_msg: >-
+      {{ lab_tailnet_key }} is missing or empty, so no VM can join the tailnet. "Set up the
+      tailnet" in README.md tells how to make the key.
+    quiet: true

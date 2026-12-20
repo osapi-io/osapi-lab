@@ -1,0 +1,8 @@
+---
+# Frees the name of a VM that the run deletes. A VM that does not answer keeps
+# it until Tailscale removes the machine. Runs on the VM, as root.
+- name: Log out of the tailnet
+  ansible.builtin.command: tailscale logout
+  changed_when: true
+  failed_when: false
+  ignore_unreachable: true
