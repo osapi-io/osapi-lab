@@ -12,7 +12,8 @@
     mode: "0700"
 
 # tailscale cert writes the certificate again only in its last 30 days. The sum
-# is the form of the fingerprint that the config of the client pins.
+# is the form of the fingerprint that the config of the client pins. The first
+# request of a new VM can fail with a 404 of the CA, and the next one gets it.
 - name: Get the Tailscale certificate
   ansible.builtin.shell: |
     set -euo pipefail
@@ -26,6 +27,9 @@
   args:
     executable: /bin/bash
   register: hub_vm_cert
+  until: hub_vm_cert.rc == 0
+  retries: 5
+  delay: 10
   changed_when: "'changed' in hub_vm_cert.stdout_lines"
 
 - name: Create the drop-in directory of each unit
