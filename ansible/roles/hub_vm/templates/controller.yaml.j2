@@ -1,6 +1,8 @@
 {# As nats.yaml.j2. The certificate of NATS names the VM on the tailnet, and not
    localhost, so controller.nats.urls has that name. The reconciler keeps
-   controller.nats. #}
+   controller.nats and nats.server.tls. The controller has the certificate of
+   NATS too, because it tells from its own config if NATS serves one of the
+   operator. #}
 # Written by osapi install.
 controller:
     api:
@@ -36,6 +38,6 @@ nats:
         ttl: {{ lab_cluster_config.controller['nats.kv.ttl'] }}
     server:
         tls:
-            cert_file: {{ lab_cluster_config.controller['nats.server.tls.cert_file'] }}
-            key_file: {{ lab_cluster_config.controller['nats.server.tls.key_file'] }}
+            cert_file: /run/credentials/osapi-controller.service/tls.crt
+            key_file: /run/credentials/osapi-controller.service/tls.key
 {% include 'tracing.yaml.j2' %}

@@ -121,20 +121,16 @@ lab_token: "{{ (lookup('ansible.builtin.file', lab_client_config) | from_yaml).c
 # Jobs page and in job get matches the max_age of the JOBS stream
 # (osapi-io/osapi#1096). A VM that is cloned again is deleted from admission
 # first (lab_vm). delete_after deletes one that went away some other way. The
-# controller has the certificate of NATS too, because it tells from its own
-# config if NATS serves one of the operator.
+# spec refuses the certificate of NATS, so it is only in the templates of
+# hub_vm, and the reconciler keeps it in the files of the host.
 lab_cluster_config:
   nats:
-    nats.server.tls.cert_file: /run/credentials/osapi-nats.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-nats.service/tls.key
     nats.kv.ttl: 24h
   controller:
     controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
     controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
     controller.pki.delete_after: 24h
     nats.kv.ttl: 24h
-    nats.server.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-controller.service/tls.key
 
 # Each VM is a machine of the tailnet, with this prefix before its name and this
 # tag. The domain of the tailnet is that of the hub. The key is an ephemeral
