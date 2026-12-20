@@ -66,8 +66,8 @@ run. Do not try to bypass the prompt.
 ## Never print secrets
 
 Do not cat the files in `.lab/secrets/`, `.lab/ssh/` and `.lab/config/`. Do not
-copy them into output, issues or pull requests. They hold the NATS password, the
-JWT signing key, an admin token and the SSH key of the VMs.
+copy them into output, issues or pull requests. They hold an admin token and the
+SSH key of the VMs.
 
 Before you commit, make sure that no committed file holds a hostname, a tailnet
 address or a home path. Only `ansible/inventory.yml` holds machine names, and

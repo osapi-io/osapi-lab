@@ -1,0 +1,5 @@
+{% for vm in lab_vms %}
+{% for key in hostvars[vm.name].cluster_vm_keys.stdout_lines %}
+{{ lab_tailnet_prefix }}{{ vm.name }}.{{ lab_tailnet_domain }} {{ key }}
+{% endfor %}
+{% endfor %}

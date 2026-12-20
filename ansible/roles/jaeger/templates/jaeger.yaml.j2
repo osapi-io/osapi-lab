@@ -1,8 +1,7 @@
-# Jaeger for the lab, in memory. OTLP gRPC on every interface, so that the VMs
-# can send traces. The UI only on the hub's tailnet address,
-# because it has no authentication: a machine on the tailnet can open it, and a
-# machine on the hub's local network cannot. Both serve the hub's Tailscale
-# certificate, as the controller's API does.
+# Jaeger for the lab, in memory. OTLP gRPC and the UI only on the hub's tailnet
+# address, because neither has authentication: a machine on the tailnet can
+# reach them, and a machine on the hub's local network cannot. Both serve the
+# hub's Tailscale certificate.
 service:
   extensions: [jaeger_storage, jaeger_query]
   pipelines:
@@ -16,7 +15,7 @@ extensions:
     storage:
       traces: memstore
     http:
-      endpoint: {{ jaeger_ui_addr }}:{{ lab_tracing_ui_port }}
+      endpoint: {{ jaeger_addr }}:{{ lab_tracing_ui_port }}
       tls:
         cert_file: {{ hub_state }}/tls/api.crt
         key_file: {{ hub_state }}/tls/api.key
@@ -33,7 +32,7 @@ receivers:
   otlp:
     protocols:
       grpc:
-        endpoint: 0.0.0.0:{{ lab_tracing_otlp_port }}
+        endpoint: {{ jaeger_addr }}:{{ lab_tracing_otlp_port }}
         tls:
           cert_file: {{ hub_state }}/tls/api.crt
           key_file: {{ hub_state }}/tls/api.key

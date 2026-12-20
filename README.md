@@ -21,29 +21,32 @@
 </p>
 
 <p align="center">
-Ansible builds your osapi checkout. Packer bakes one Tart image for each VM: the
-build, its config and each package. Then Ansible clones the VMs from these
-images. Nothing configures a VM after it boots, except `debian-lts`, which each
-deploy upgrades in place. You do all of it from your own machine.
+Ansible builds your osapi checkout. Packer bakes one Tart image for each VM, with each package. Ansible clones the VMs
+from these images. Then one call of `osapi cluster apply` installs osapi on all of
+them, as an operator does. You do all of it from your own machine.
 </p>
 
 ## 🚀 Usage
 
-A Mac is the hub. The hub runs the NATS server and the controller of osapi. It
-also runs one Tart VM for each Linux distribution. Each VM runs an agent. Your
-machine builds osapi and controls all the other machines over SSH. The hub does
-not need a checkout of this repository.
+A Mac is the hub. The hub runs Tart VMs and Jaeger. `hub-1` runs the NATS server
+and the controller of osapi. There is one more VM for each Linux distribution.
+Each VM runs an agent. Your machine builds osapi and controls all the other
+machines over SSH. The hub does not need a checkout of this repository.
 
 ```
-            Mac (hub)                        your machine
-   ┌──────────────────────────┐           ┌──────────────────────────┐
-   │ osapi nats server :4222  │◄──────────│ Ansible, osapi client    │
-   │ osapi controller  :8080  │           └──────────────────────────┘
-   └────────────▲─────────────┘
-                │
-    ┌─────────┬─┴───────┬──────────┬───────────┐
- ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts   Tart VMs, one agent each
+        your machine                          Mac (hub)
+   ┌──────────────────────┐          ┌───────────────────────────┐
+   │ Ansible, osapi client│─────────►│ Tart, Packer, Jaeger :4317│
+   └──────────┬───────────┘          └─────────────▲─────────────┘
+              │ the API :8080                      │ traces
+    ┌─────────▼──────────────────────────────────────────────────┐
+    │ hub-1   ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts│  Tart VMs, one agent each
+    └────────────────────────────────────────────────────────────┘
+      NATS :4222 and the controller on hub-1
 ```
+
+Each machine is on one Tailscale network, the tailnet. A VM is there as
+`osapi-lab-<vm>`, and all the connections of the diagram use these names.
 
 ### Set up the tailnet
 

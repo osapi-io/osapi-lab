@@ -26,6 +26,7 @@
     - name: Find the running VMs
       ansible.builtin.include_role:
         name: vm_inventory
+        tasks_from: find
 
 - name: Read the VMs
   hosts: vms

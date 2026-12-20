@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+# The stack of the lab, as osapi cluster apply reads it. Each address is the name
+# of the VM on the tailnet.
+url: {{ lab_controller_url }}
+ssh:
+  user: {{ lab_vm_user }}
+  key: {{ lab_ssh_key }}
+tracing:
+  otlp_endpoint: {{ lab_hub_addr }}:{{ lab_tracing_otlp_port }}
+  tls:
+    enabled: true
+binaries:
+  linux/arm64: {{ lab_state }}/bin/osapi-linux-arm64
+# The Cluster reconciler writes these in the configs of NATS and the controller.
+# hub_vm put them there before the first start.
+config: {{ lab_cluster_config | to_json }}
+hosts:
+{% for vm in lab_vms %}
+  - address: {{ lab_tailnet_prefix }}{{ vm.name }}.{{ lab_tailnet_domain }}
+    roles: {{ vm.roles | default(['agent']) | to_json }}
+    labels: {distro: {{ vm.image }}}
+    privileged: {{ cluster_behaviors | to_json }}
+{% endfor %}

@@ -1,10 +1,9 @@
 # {{ ansible_managed }}
-# The hub, and the lab's VMs, each reached through the hub. Use:
+# The hub, and the lab's VMs, each by its name on the tailnet. Use:
 # ssh -F .lab/ssh/config <vm>
 
-# -F replaces ~/.ssh/config, for this ssh and the jump through the hub, so it is
-# included for its defaults. The hub is lab_hub_addr, its name on the tailnet:
-# ssh does not read an alias of ~/.ssh/config again in a HostName.
+# -F replaces ~/.ssh/config, so it is included for its defaults. The hub is
+# lab_hub_addr: ssh does not read an alias of ~/.ssh/config again in a HostName.
 Include ~/.ssh/config
 {% set hub = hostvars[lab_hub] %}
 
@@ -15,10 +14,10 @@ Host lab-hub
 {% if hub.ansible_user is defined %}
   User {{ hub.ansible_user }}
 {% endif %}
-{% for vm in groups['vms'] | sort %}
+{% for vm in lab_vms | map(attribute='name') %}
 
 Host {{ vm }}
-  HostName {{ hostvars[vm].ansible_host }}
+  HostName {{ lab_tailnet_prefix }}{{ vm }}.{{ lab_tailnet_domain }}
   User {{ lab_vm_user }}
   IdentityFile {{ lab_ssh_key }}
   # Offer only the lab's key: the keys of an agent come first otherwise, and
@@ -26,9 +25,8 @@ Host {{ vm }}
   # prompt; a shell of `just ssh` still opens with the key.
   IdentitiesOnly yes
   BatchMode yes
-  ProxyJump {{ (hub.ansible_user ~ '@') if hub.ansible_user is defined else '' }}{{ lab_hub_addr }}
-  # Recloned VMs get new host keys, so the check is off for the VM only. The
-  # jump to the hub reads ~/.ssh/known_hosts and checks the hub's key.
+  # A VM that is cloned again gets new host keys, so the check is off for the VM
+  # only.
   StrictHostKeyChecking no
   UserKnownHostsFile /dev/null
   LogLevel ERROR

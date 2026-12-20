@@ -11,7 +11,17 @@
 # security_module is selinux or apparmor, the one that the distribution turns
 # on by default. Each VM keeps it on and enforcing, and the vm_check role fails
 # on a VM that does not.
+#
+# roles are the parts of osapi that the VM runs, as osapi cluster apply reads
+# them: an agent alone when the VM has none. The VM with the controller has NATS
+# too, because osapi cluster apply puts both on one host. It upgrades in place, because it has the NATS operator, the keys and the
+# JetStream store: a new one is a new cluster.
 lab_vms:
+  - name: hub-1
+    image: ubuntu
+    security_module: apparmor
+    upgrade_in_place: true
+    roles: [nats, controller, agent]
   - name: ubuntu-1
     image: ubuntu
     security_module: apparmor
@@ -32,12 +42,14 @@ lab_vms:
 # --- The run ---
 # playbooks/lab.yml does what lab_mode says to the VMs that lab_only names, and
 # to the components that the tags of the run name. The justfile sets each from
-# the words of a recipe, such as `just deploy controller debian-lts`:
+# the words of a recipe, such as `just deploy jaeger debian-lts`:
 #
 #   deploy   bake each image that changed and replace its VM; a VM that
 #            upgrades in place gets the new binary
 #   bump     put the new binary into each running process; bake no image
-#   rebuild  bake each image again and replace each VM, also with no change
+#   rebuild  bake each image again and replace each VM, also with no change;
+#            the VM of the controller only when the run names it, and then each
+#            other VM too, because it makes a new cluster
 #   restart  restart each process; no build and no copy
 #   stop     stop each process, and each VM, so that launchd does not start it
 #            again; nothing is removed
@@ -49,7 +61,12 @@ lab_entry: "{{ lab_mode if lab_mode in ['stop', 'start'] else 'main' }}"
 # A comma list of VM names, such as ubuntu-1,debian-lts. Empty is each VM.
 lab_only: ""
 lab_only_vms: "{{ lab_only.split(',') | map('trim') | select | list }}"
-lab_targets: "{{ (lab_vms | selectattr('name', 'in', lab_only_vms) | list) if lab_only_vms else lab_vms }}"
+# The VM with NATS and the controller.
+lab_controller_vm: "{{ (lab_vms | selectattr('roles', 'defined') | selectattr('roles', 'contains', 'controller') | first).name }}"
+lab_targets: >-
+  {{ (lab_vms | rejectattr('name', 'equalto', lab_controller_vm) | list) if lab_mode == 'rebuild' and not lab_only_vms
+     else lab_vms if not lab_only_vms or (lab_mode == 'rebuild' and lab_controller_vm in lab_only_vms)
+     else (lab_vms | selectattr('name', 'in', lab_only_vms) | list) }}
 lab_in_place: >-
   {{ lab_vms | selectattr('upgrade_in_place', 'defined') | selectattr('upgrade_in_place')
      | map(attribute='name') | list }}
@@ -62,12 +79,10 @@ lab_update_vms: >-
      else (lab_targets | selectattr('name', 'in', lab_in_place) | list) if lab_mode == 'deploy'
      else [] }}
 lab_restart_vms: "{{ lab_targets if lab_mode == 'restart' else [] }}"
+# Whether the run installs and updates osapi with osapi cluster apply.
+lab_applies: "{{ lab_mode in ['deploy', 'bump', 'rebuild'] }}"
 # Whether the tags of the run reach the VMs: with no tags, each component runs.
 lab_vms_in_scope: "{{ 'all' in ansible_run_tags or 'vms' in ansible_run_tags }}"
-
-# Images built by packer/lab.pkr.hcl. Ubuntu and Debian are osapi's debian
-# platform; anything else gets IGNORE_LINUX so the agent starts at all.
-lab_debian_family: [ubuntu, debian]
 
 # The checkout of the run and its gitignored state, on the machine running
 # Ansible. The .lab of a git worktree is a link to the .lab of the main
@@ -82,48 +97,37 @@ lab_ssh_key: "{{ lab_state }}/ssh/id_ed25519"
 lab_vm_user: admin
 
 # Every osapi process in the lab uses osapi's default ports and namespace.
-lab_nats_port: 4222
 lab_api_port: 8080
 
-# The lab's secrets, one file each under .lab/secrets/ on the machine running
-# Ansible. The secrets role creates them; nothing else writes them. Lookups are
-# lazy, so these resolve only where a template or task uses them.
 lab_secrets_dir: "{{ lab_state }}/secrets"
-lab_signing_key: "{{ lookup('ansible.builtin.file', lab_secrets_dir ~ '/signing_key') }}"
-lab_token: "{{ lookup('ansible.builtin.file', lab_secrets_dir ~ '/token') }}"
 
-# controller.api.security.signing_keys of the hub and of cli.yaml. The first
-# key signs each token and puts its id in the token's kid; each key verifies the
-# tokens with its id. To change the key, put a new one first, and remove the old
-# one when its tokens expire.
-lab_signing_keys:
-  - id: lab
-    key: "{{ lab_signing_key }}"
-# The vault that the hub keeps the signing keys in, as secret://<vault>/<key>,
-# and the prefix of each key's name in it: jwt-signing-key-lab.
-lab_vault: default
-lab_vault_signing_key_prefix: jwt-signing-key-
-# The record that the vault holds the signing keys. It is in the JetStream
-# store, beside NATS's own directory, because the vault is in that store: a
-# run after the store is removed finds no record, starts the controller on
-# the keys themselves and writes them into the new vault.
-lab_vault_marker: "{{ lab_hub_state_abs }}/jetstream/signing-keys.in-vault"
+# The cluster file of osapi cluster apply, and the config of the client that the
+# command writes beside it, with the URL, the fingerprint of the certificate and
+# the admin token. The lookup is lazy, so it resolves only where a task uses it.
+lab_cluster_file: "{{ lab_state }}/config/osapi-cluster.yaml"
+lab_client_config: "{{ lab_state }}/config/osapi.yaml"
+lab_token: "{{ (lookup('ansible.builtin.file', lab_client_config) | from_yaml).controller.client.security.bearer_token }}"
 
-# NATS runs in operator (decentralized JWT) mode. The hub makes its operator,
-# its accounts and a credentials file for each osapi role with `osapi nats
-# auth operator create`, in lab_hub_nats_dir. An agent gets its own user at
-# its join; the controller mints it. lab_nats_creds_dir on this machine holds
-# the copy of a credential that a tool here uses, such as the nats CLI.
-lab_nats_creds_dir: "{{ lab_secrets_dir }}/nats"
-lab_hub_nats_dir: "{{ lab_hub_state_abs }}/nats"
-# Where a VM reaches NATS in its join string: the gateway of tart's network,
-# in place of the tailnet name of the controller's join URL. The agent checks
-# the hub's certificate for its tailnet name.
-lab_vm_gateway: 192.168.64.1
-lab_vm_nats_url: tls://{{ lab_vm_gateway }}:{{ lab_nats_port }}
-# How long a join token of an image admits its VM, which joins at its first
-# boot, minutes after the bake.
-lab_join_expires: 24h
+# The keys of the config of NATS and of the controller that the lab sets beside
+# those of osapi install. The cluster file has them too, because the Cluster
+# reconciler writes the configs again from the spec. How long a job stays on the
+# Jobs page and in job get matches the max_age of the JOBS stream
+# (osapi-io/osapi#1096). A VM that is cloned again is deleted from admission
+# first (lab_vm). delete_after deletes one that went away some other way. The
+# controller has the certificate of NATS too, because it tells from its own
+# config if NATS serves one of the operator.
+lab_cluster_config:
+  nats:
+    nats.server.tls.cert_file: /run/credentials/osapi-nats.service/tls.crt
+    nats.server.tls.key_file: /run/credentials/osapi-nats.service/tls.key
+    nats.kv.ttl: 24h
+  controller:
+    controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
+    controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
+    controller.pki.delete_after: 24h
+    nats.kv.ttl: 24h
+    nats.server.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
+    nats.server.tls.key_file: /run/credentials/osapi-controller.service/tls.key
 
 # Each VM is a machine of the tailnet, with this prefix before its name and this
 # tag. The domain of the tailnet is that of the hub. The key is an ephemeral
@@ -132,6 +136,12 @@ lab_tailnet_domain: "{{ lab_hub_addr.split('.', 1)[1] }}"
 lab_tailnet_prefix: osapi-lab-
 lab_tailnet_tag: tag:osapi-lab
 lab_tailnet_key: "{{ lab_secrets_dir }}/tailscale_auth_key"
+# The tailnet name of the VM of NATS and the controller, which their certificate
+# names.
+lab_controller_addr: "{{ lab_tailnet_prefix }}{{ lab_controller_vm }}.{{ lab_tailnet_domain }}"
+# Where that VM keeps its certificate. Only root reads it: systemd gives a copy to
+# each service.
+lab_controller_tls: /etc/osapi-lab/tls
 
 # Jaeger on the hub collects every process's traces: the controller, NATS and
 # each agent send OTLP over gRPC to the OTLP port, and the UI is on the UI port.
@@ -143,26 +153,20 @@ lab_tracing_archive_sha256: 856f82c353833d85d144e2bb59ecf1156bb431d62748d62e5936
 lab_tracing_otlp_port: 4317
 lab_tracing_ui_port: 16686
 
-# Where a person opens the controller, the trace UI and NATS, as health shows
-# them beside each bind address. They default to the hub's address on this
-# machine (lab_hub_addr, from the inventory); set any of them in the inventory
-# to show a different location. The metrics servers answer the hub only, so
-# they get none.
-lab_controller_url: https://{{ lab_hub_addr }}:{{ lab_api_port }}/
+# The URL of the controller, its API and its UI: the one that its certificate
+# names. Where a person opens the trace UI, as health shows it: set it in the
+# inventory to show a different location.
+lab_controller_url: https://{{ lab_controller_addr }}:{{ lab_api_port }}
 lab_tracing_view_url: https://{{ lab_hub_addr }}:{{ lab_tracing_ui_port }}/
-lab_nats_url: tls://{{ lab_hub_addr }}:{{ lab_nats_port }}
 
 # The hub, as the plays that run elsewhere refer to it.
 lab_hub: "{{ groups['hub'][0] }}"
 
 # lab_hub_state with ~ expanded, for plays on the hub that gathered facts.
 lab_hub_state_abs: "{{ lab_hub_state | regex_replace('^~', ansible_facts.env.HOME) }}"
-# The osapi CLI on the hub, with the hub's config: each play that asks the
-# controller something, such as `client agent list`, calls it.
-lab_hub_cli:
-  - "{{ lab_hub_state_abs }}/bin/osapi-darwin-arm64"
-  - -f
-  - "{{ lab_hub_state_abs }}/config/hub.yaml"
+# The osapi CLI of this machine, with the config of the lab: each play that asks
+# the controller something, such as `client agent list`, calls it.
+lab_cli: ["{{ lab_state }}/bin/osapi", -f, "{{ lab_client_config }}"]
 
 # The last build's tag (short commit, -dirty for uncommitted changes) and its
 # description, from .lab/bin. Images are named img-<image>-<tag>; the img-
@@ -192,29 +196,13 @@ lab_hub_path: >-
   {{ ((lab_hub_path_dirs + [ansible_facts.env.PATH]) | join(':'))
      if 'env' in ansible_facts else '/usr/bin:/bin:/usr/sbin:/sbin' }}
 
-# The Tailscale CLI on the hub, which issues the API's certificate.
+# The Tailscale CLI on the hub, which issues the certificate of Jaeger.
 lab_tailscale_cli: /Applications/Tailscale.app/Contents/MacOS/Tailscale
-
-# The files that each hub process reads at its start. The launchd role restarts
-# a process when one of them is not the one it started on, also when an earlier
-# run changed it, such as `just deploy ui`, which copies the darwin build that
-# NATS runs too. Each process keeps its record in run/ on the hub.
-lab_hub_inputs_common:
-  - "{{ lab_hub_state_abs }}/bin/osapi-darwin-arm64"
-  - "{{ lab_hub_state_abs }}/config/hub.yaml"
-  - "{{ lab_hub_state_abs }}/tls/api.crt"
-  - "{{ lab_hub_state_abs }}/tls/api.key"
-  - "{{ lab_hub_nats_dir }}/resolver.conf"
 
 # The launchd label of each process of the lab on the hub, and of each VM:
 # io.osapi.lab.<process> and io.osapi.lab.vm.<name>.
 lab_label_prefix: io.osapi.lab
-# What the controller reads at start. Each restart of it names the same list,
-# so a later run sees the same checksum and does not restart it again.
-lab_hub_inputs_controller: "{{ lab_hub_inputs_common + [lab_hub_nats_dir ~ '/controller.creds'] }}"
 lab_labels:
-  nats: "{{ lab_label_prefix }}.nats"
-  controller: "{{ lab_label_prefix }}.controller"
   jaeger: "{{ lab_label_prefix }}.jaeger"
   # The MCP server, on the machine that runs `just`, not on the hub.
   mcp: "{{ lab_label_prefix }}.mcp"

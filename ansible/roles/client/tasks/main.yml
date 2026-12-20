@@ -5,15 +5,6 @@
     state: directory
     mode: "0700"
 
-# The file has the admin token and the signing keys, so a run with --diff does
-# not print it.
-- name: Render the client config
-  diff: false
-  ansible.builtin.template:
-    src: cli.yaml.j2
-    dest: "{{ lab_state }}/config/cli.yaml"
-    mode: "0600"
-
 # The tools of osapi itself, which the controller serves at /mcp. The file has
 # the admin token of the lab, so a run with --diff does not print it.
 - name: Render the MCP config of the AI agents
@@ -23,35 +14,9 @@
     dest: "{{ lab_state }}/config/mcp.json"
     mode: "0600"
 
-# The nats CLI in this directory, through .envrc, connects as the controller's
-# user: it reads the lab's streams, buckets and consumers as osapi does. The
-# lab has no user with more: osapi nats auth operator create makes one for
-# each osapi role, and no system user.
-- name: Copy the controller's credentials for the nats CLI
-  ansible.builtin.fetch:
-    src: "{{ hostvars[lab_hub].lab_hub_nats_dir }}/controller.creds"
-    dest: "{{ lab_nats_creds_dir }}/cli.creds"
-    flat: true
-  delegate_to: "{{ lab_hub }}"
-
-# fetch has no mode: the file gets the umask's mode.
-- name: Let only this user read the credentials
-  ansible.builtin.file:
-    path: "{{ lab_nats_creds_dir }}/cli.creds"
-    mode: "0600"
-
-- name: Write the nats CLI's environment
-  ansible.builtin.copy:
-    dest: "{{ lab_state }}/config/nats.env"
-    content: |
-      NATS_URL=tls://{{ lab_hub_addr }}:{{ lab_nats_port }}
-      NATS_CREDS={{ lab_nats_creds_dir }}/cli.creds
-    mode: "0600"
-
-# `ssh -F .lab/ssh/config <vm>` reaches a VM through the hub; scp and rsync
-# take the same file. Written only when this run found the VMs.
+# `ssh -F .lab/ssh/config <vm>` reaches a VM by its name on the tailnet; scp and
+# rsync take the same file.
 - name: Write the lab's SSH config
-  when: groups['vms'] | default([]) | length > 0
   ansible.builtin.template:
     src: ssh_config.j2
     dest: "{{ lab_state }}/ssh/config"

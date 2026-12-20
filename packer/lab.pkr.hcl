@@ -7,13 +7,10 @@ packer {
   }
 }
 
-# One image is the whole of one VM: the osapi build, its config with a join
-# string, its hostname and each package that the lab needs. The agent joins at
-# its first boot, as a host of an operator does: the token admits it, and the
-# controller gives it its NATS user. Nothing configures a VM after it boots.
-# The lab_images role of ansible/ runs one build for each VM and passes each
-# variable; the join string comes in PKR_VAR_join, so it is in no argument
-# list and no log.
+# One image is the whole of one VM but its config of osapi: the osapi build, its
+# hostname and each package that the lab needs. The cluster role of ansible/ runs
+# osapi cluster apply, which installs osapi and joins the agent.
+# The lab_images role runs one build for each VM and passes each variable.
 
 variable "vm" {
   type        = string
@@ -53,34 +50,6 @@ variable "osapi_binary" {
 variable "ssh_pubkey" {
   type        = string
   description = "The lab's SSH public key, so `just ssh` reaches the VM."
-}
-
-variable "join" {
-  type        = string
-  sensitive   = true
-  description = "The VM's join string: a token that admits one agent, the NATS server and its pinned certificate."
-}
-
-variable "nats_host" {
-  type        = string
-  description = "The address of the hub on the network of the VMs: the gateway of tart's shared network. The lab_images role passes lab_vm_gateway."
-}
-
-variable "nats_port" {
-  type        = number
-  description = "The NATS port of the hub."
-  default     = 4222
-}
-
-variable "hub_name" {
-  type        = string
-  description = "The name in the hub's certificate, which each VM checks when it sends traces."
-}
-
-variable "tracing_port" {
-  type        = number
-  description = "The OTLP port of the hub's tracing."
-  default     = 4317
 }
 
 locals {
@@ -146,7 +115,6 @@ locals {
   # Fedora and openSUSE have no provider of their own, so their agents run the
   # generic Linux providers with IGNORE_LINUX and show what osapi skips.
   ignore_linux_dropin = [
-    "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d",
     "install -m 0644 /tmp/lab/agent-dropin.conf /etc/systemd/system/osapi-agent.service.d/lab.conf",
   ]
   agent_dropin = {
@@ -171,16 +139,6 @@ locals {
   }
 
   image = "img-${var.vm}-${var.image_tag}"
-
-  agent_config = templatefile("${path.root}/agent.yaml.pkrtpl.hcl", {
-    hostname     = var.vm
-    distro       = var.distro
-    nats_host    = var.nats_host
-    nats_port    = var.nats_port
-    tracing_port = var.tracing_port
-    hub_name     = var.hub_name
-    join         = var.join
-  })
 }
 
 source "tart-cli" "vm" {
@@ -207,11 +165,6 @@ build {
   provisioner "file" {
     source      = var.osapi_binary
     destination = "/tmp/lab/osapi"
-  }
-
-  provisioner "file" {
-    content     = local.agent_config
-    destination = "/tmp/lab/osapi.yaml"
   }
 
   provisioner "file" {
@@ -262,18 +215,14 @@ build {
         "rm -rf /var/lib/tailscale",
         "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d",
         "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-agent.service.d/tailnet.conf",
-        "install -d -m 0755 /etc/osapi /etc/osapi-lab",
+        "install -d -m 0755 /etc/osapi-lab",
         "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
-        "install -m 0600 /tmp/lab/osapi.yaml /etc/osapi/osapi.yaml",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",
-        # A config that osapi refuses fails the build, not the boot of a VM.
-        "! /usr/local/bin/osapi -f /etc/osapi/osapi.yaml client health liveness 2>&1 | grep -q 'invalid config'",
       ],
       local.agent_dropin[var.distro],
       [
-        # The image has no agent unit. The lab_agent role installs the agent
-        # with osapi install --agent on each run that reaches the VM: the
-        # osapi user, the broker and the rescue units, as on a host.
+        # The image has no unit of osapi: osapi cluster apply makes them, as on a
+        # host of an operator.
         "systemctl daemon-reload",
         "rm -rf /tmp/lab",
         # Every clone of this image must get its own machine ID, which osapi

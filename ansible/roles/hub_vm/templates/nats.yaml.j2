@@ -1,0 +1,16 @@
+{# What osapi install writes, and the keys of the lab, in the form that the
+   Cluster reconciler writes. Thus its first run changes nothing and does not
+   restart NATS. #}
+# Written by osapi install.
+nats:
+    kv:
+        ttl: {{ lab_cluster_config.nats['nats.kv.ttl'] }}
+    server:
+        host: 0.0.0.0
+        key_dir: /var/lib/osapi/nats/pki
+        store_dir: /var/lib/osapi/nats
+        tls:
+            cert_file: {{ lab_cluster_config.nats['nats.server.tls.cert_file'] }}
+            key_file: {{ lab_cluster_config.nats['nats.server.tls.key_file'] }}
+        url: tls://{{ lab_controller_addr }}:4222
+{% include 'tracing.yaml.j2' %}

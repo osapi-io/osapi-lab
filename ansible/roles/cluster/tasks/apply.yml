@@ -1,0 +1,77 @@
+---
+# Installs and updates osapi on the VMs with one call of osapi cluster apply, as
+# an operator does: NATS and the controller on lab_controller_vm, and an agent on
+# each VM. Runs on the machine running Ansible, after main.yml.
+
+# An apply that fails can change some of the VMs. With no record, the next run
+# applies again, also when the cluster file is back to what it was.
+- name: Forget the last apply
+  when: cluster_needed | bool
+  ansible.builtin.file:
+    path: "{{ cluster_dir }}/applied"
+    state: absent
+  changed_when: false
+
+# The command writes the config of the client beside the cluster file. Its output
+# has the admin token, so no task prints it. The standard error has none, and
+# says which VM failed and why. osapi reads only ~/.ssh/known_hosts, so it gets a
+# home of its own.
+- name: Run osapi cluster apply
+  when: cluster_needed | bool
+  no_log: true
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['cluster', 'apply', '--file', lab_cluster_file, '--json'] }}"
+  environment:
+    HOME: "{{ cluster_dir }}/home"
+  register: cluster_out
+  failed_when: false
+  changed_when: cluster_out.rc == 0
+
+- name: Read the time of the apply on the VM of the controller
+  when: cluster_needed | bool
+  delegate_to: "{{ lab_controller_vm }}"
+  # The play has connection: local, which a delegated task gets too.
+  connection: ssh
+  ansible.builtin.command: date -u +%Y-%m-%dT%H:%M:%S
+  register: cluster_applied_at
+  changed_when: false
+
+- name: Say why the apply failed
+  when: cluster_needed | bool and cluster_out.rc != 0
+  ansible.builtin.fail:
+    msg: "{{ cluster_out.stderr }}"
+
+# The apply writes the spec at its end, and the Cluster reconciler then writes the
+# config of each host. It can restart NATS and the controller, so what comes after
+# this would meet a controller that stops. One more run after the time above makes
+# sure that a result of each host comes after it.
+- name: Run the Cluster reconciler
+  when: cluster_needed | bool
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'reconciler', 'run', '--name', 'cluster', '--json'] }}"
+  register: cluster_run
+  until: cluster_run.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false
+
+- name: Wait until the Cluster reconciler did each host
+  when: cluster_needed | bool
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'reconciler', 'get', '--name', 'cluster', '--json'] }}"
+  register: cluster_reconciled
+  until: >-
+    cluster_reconciled.rc == 0
+    and (cluster_reconciled.stdout | from_json).results | default([], true)
+        | selectattr('outcome', 'equalto', 'done') | selectattr('time', 'ge', cluster_applied_at.stdout)
+        | list | length == lab_vms | length
+  retries: 36
+  delay: 5
+  changed_when: false
+
+- name: Record the cluster file of this apply
+  when: cluster_needed | bool
+  ansible.builtin.copy:
+    dest: "{{ cluster_dir }}/applied"
+    content: "{{ cluster_stat.results[0].stat.checksum }}"
+    mode: "0600"
