@@ -3,5 +3,5 @@ go = "1.27.5"  # go install of osapi-mcp, for just mcp
 just = "1.59.0"
 packer = "1.16.2"
 uv = "0.12.5"
-# The nats CLI, for looking at the lab's NATS; .envrc points it at the hub.
+# The nats CLI, which just nats runs on the lab's NATS.
 "github:nats-io/natscli" = "0.5.1"

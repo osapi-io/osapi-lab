@@ -103,7 +103,7 @@ it.
 | Bake each image again and replace each VM       | `just rebuild`                     | everything   |
 | Restart the processes, with no build            | `just restart`                     | hub and VMs  |
 | Stop processes and VMs, and start them again    | `just stop`, `just start`          | hub and VMs  |
-| Run osapi's integration suite on each agent     | `just int`, `just int ubuntu-1`    | the agents   |
+| Run osapi's suite on each VM but `hub-1`        | `just int`, `just int ubuntu-1`    | the agents   |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`        | this machine |
 | Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`            | this machine |
 | Remove the lab from the hub                     | `just teardown`                    | the hub      |

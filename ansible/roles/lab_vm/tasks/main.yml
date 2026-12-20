@@ -35,8 +35,8 @@
     mode: "0700"
 
 # A VM that upgrades in place is cloned only when it does not exist, or when
-# lab_vm_recreate asks for it. A new build does not clone it again: the upgrade
-# playbook copies the build into it. Thus it keeps its machine ID.
+# lab_vm_recreate asks for it. A new build does not clone it again: the cluster
+# role puts the build into it. Thus it keeps its machine ID.
 - name: List the VMs for {{ lab_vm_entry.name }}
   when: lab_vm_in_place | bool
   ansible.builtin.command: tart list --quiet
@@ -108,9 +108,9 @@
     tart_vm_groups: [vms]
     tart_vm_user: "{{ lab_vm_user }}"
     tart_vm_ssh_key: "{{ lab_ssh_key }}"
-    # The VMs are on the hub's vmnet subnet, reachable only through the hub. A
-    # recloned VM has a new host key, so the check is off for the VM only; the
-    # jump to the hub uses ~/.ssh/known_hosts and checks the hub's key.
+    # Ansible goes through the hub, because a new clone is not on the tailnet
+    # yet. A recloned VM has a new host key, so the check is off for the VM only;
+    # the jump to the hub uses ~/.ssh/known_hosts and checks the hub's key.
     tart_vm_ssh_args: >-
       -o ProxyJump={{ (ansible_user ~ '@') if ansible_user is defined else '' }}{{ ansible_host }}
       -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
