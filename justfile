@@ -150,7 +150,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
+# Run osapi's integration suite against each VM of the lab but hub-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
