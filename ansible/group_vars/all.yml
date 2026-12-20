@@ -116,26 +116,33 @@ lab_cluster_file: "{{ lab_state }}/config/osapi-cluster.yaml"
 lab_client_config: "{{ lab_state }}/config/osapi.yaml"
 lab_token: "{{ (lookup('ansible.builtin.file', lab_client_config) | from_yaml).controller.client.security.bearer_token }}"
 
+# The certificate of NATS is not in the cluster file: osapi cluster apply
+# refuses each key of nats.server.tls there. controller_vm writes it in the
+# first configs of NATS and the controller, and the install keeps it. The
+# controller has it too, because it tells from its own config if NATS serves one
+# of the operator.
+lab_nats_tls:
+  nats:
+    cert_file: /run/credentials/osapi-nats.service/tls.crt
+    key_file: /run/credentials/osapi-nats.service/tls.key
+  controller:
+    cert_file: /run/credentials/osapi-controller.service/tls.crt
+    key_file: /run/credentials/osapi-controller.service/tls.key
+
 # The keys of the config of NATS and of the controller that the lab sets beside
 # those of osapi install. The cluster file has them too, because the Cluster
 # reconciler writes the configs again from the spec. How long a job stays on the
 # Jobs page and in job get matches the max_age of the JOBS stream
 # (osapi-io/osapi#1096). A VM that is cloned again is deleted from admission
-# first (lab_vm). delete_after deletes one that went away some other way. The
-# controller has the certificate of NATS too, because it tells from its own
-# config if NATS serves one of the operator.
+# first (lab_vm). delete_after deletes one that went away some other way.
 lab_cluster_config:
   nats:
-    nats.server.tls.cert_file: /run/credentials/osapi-nats.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-nats.service/tls.key
     nats.kv.ttl: 24h
   controller:
     controller.api.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
     controller.api.tls.key_file: /run/credentials/osapi-controller.service/tls.key
     controller.pki.delete_after: 24h
     nats.kv.ttl: 24h
-    nats.server.tls.cert_file: /run/credentials/osapi-controller.service/tls.crt
-    nats.server.tls.key_file: /run/credentials/osapi-controller.service/tls.key
 
 # Each VM is a machine of the tailnet, with this prefix before its name and this
 # tag. The domain of the tailnet is that of the hub. The key is an ephemeral
