@@ -285,12 +285,21 @@
         name: nats_cluster
         tasks_from: build
 
-- name: Run the NATS cluster
+- name: Run NATS and the controller
   hosts: vm_controller
   gather_facts: false
   become: true
   tags: [vms]
   tasks:
+    # An apply starts them, but a run with nothing to apply does not.
+    - name: Start NATS and the controller after a stop
+      when: lab_applies and lab_nats == 'single'
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        daemon_reload: true
+      loop: [osapi-nats, osapi-controller]
+
     - name: Run the NATS cluster
       when: lab_applies and lab_nats == 'cluster'
       ansible.builtin.include_role:
