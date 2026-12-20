@@ -1,0 +1,81 @@
+---
+# Joins a VM to the tailnet, when it is not there under its name. Tailscale
+# removes a machine with an ephemeral key 30 to 60 minutes after its last
+# activity, so a VM that was stopped can join again. Runs on the VM, as root.
+
+# After a boot, tailscaled says Running or NeedsLogin when it has asked the server.
+- name: Read the state of Tailscale
+  ansible.builtin.command: tailscale status --json --peers=false
+  register: tailnet_before
+  until: (tailnet_before.stdout | default('{}', true) | from_json).BackendState | default('') in ['Running', 'NeedsLogin', 'Stopped']
+  retries: 15
+  delay: 2
+  changed_when: false
+  check_mode: false
+
+- name: Join the tailnet
+  when: >-
+    (tailnet_before.stdout | from_json).BackendState != 'Running'
+    or not (tailnet_before.stdout | from_json).Self.Online
+    or (tailnet_before.stdout | from_json).Self.DNSName != tailnet_hostname ~ '.' ~ lab_tailnet_domain ~ '.'
+  block:
+    - name: Check the auth key
+      ansible.builtin.include_tasks: key.yml
+
+    - name: Give the VM the key
+      no_log: true
+      diff: false
+      ansible.builtin.copy:
+        src: "{{ lab_tailnet_key }}"
+        dest: "{{ tailnet_key_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    # The output is hidden, because an error of the server can name the key.
+    - name: Log in
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - up
+          - --auth-key=file:{{ tailnet_key_file }}
+          - --hostname={{ tailnet_hostname }}
+          - --advertise-tags={{ lab_tailnet_tag }}
+          - --timeout=60s
+      register: tailnet_up
+      failed_when: false
+      changed_when: true
+  always:
+    - name: Delete the key from the VM
+      ansible.builtin.file:
+        path: "{{ tailnet_key_file }}"
+        state: absent
+
+- name: Say why the VM did not join
+  when: tailnet_up is not skipped and tailnet_up.rc | default(1) != 0
+  ansible.builtin.fail:
+    msg: "tailscale up failed: {{ tailnet_up.stderr | default('') | regex_replace('tskey-[A-Za-z0-9-]+', '<key>') }}"
+
+- name: Read the name that the VM has on the tailnet
+  ansible.builtin.command: tailscale status --json --peers=false
+  register: tailnet_after
+  changed_when: false
+  check_mode: false
+
+# Tailscale adds a suffix to a name that a different machine has.
+- name: Give back a name with a suffix
+  when: tailnet_name.split('.')[0] != tailnet_hostname
+  vars:
+    tailnet_name: "{{ (tailnet_after.stdout | from_json).Self.DNSName }}"
+  block:
+    - name: Log out
+      ansible.builtin.command: tailscale logout
+      changed_when: true
+
+    - name: Refuse the name
+      ansible.builtin.fail:
+        msg: >-
+          The VM got the name {{ tailnet_name }}, because a different machine of the tailnet has
+          {{ tailnet_hostname }}. Delete that machine on the Machines page of the admin console, or
+          wait an hour until Tailscale removes it. Then run this again.

@@ -125,6 +125,14 @@ lab_vm_nats_url: tls://{{ lab_vm_gateway }}:{{ lab_nats_port }}
 # boot, minutes after the bake.
 lab_join_expires: 24h
 
+# Each VM is a machine of the tailnet, with this prefix before its name and this
+# tag. The domain of the tailnet is that of the hub. The key is an ephemeral
+# auth key with the tag, which a person makes one time (README.md).
+lab_tailnet_domain: "{{ lab_hub_addr.split('.', 1)[1] }}"
+lab_tailnet_prefix: osapi-lab-
+lab_tailnet_tag: tag:osapi-lab
+lab_tailnet_key: "{{ lab_secrets_dir }}/tailscale_auth_key"
+
 # Jaeger on the hub collects every process's traces: the controller, NATS and
 # each agent send OTLP over gRPC to the OTLP port, and the UI is on the UI port.
 # One collector, because one trace runs from the controller through NATS to an

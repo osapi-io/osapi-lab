@@ -45,6 +45,38 @@ not need a checkout of this repository.
  ubuntu-1  debian-1  fedora-1  opensuse-1  debian-lts   Tart VMs, one agent each
 ```
 
+### Set up the tailnet
+
+An admin of the tailnet does these steps one time, before the first deploy:
+
+1. In Access controls, add the tag to the policy file:
+   `"tagOwners": {"tag:osapi-lab": ["autogroup:admin"]}`.
+
+2. Look at the grants of the policy file. `tag:osapi-lab` must reach
+   `tag:osapi-lab` on each port, and the ports 4317 and 16686 of the hub: the
+   VMs send traces to Jaeger, and the controller reads them. Your machine and
+   the hub must reach `tag:osapi-lab`. The default grant permits all of this.
+
+3. In DNS, turn on MagicDNS and HTTPS certificates. `hub-1` gets its certificate
+   with `tailscale cert`.
+
+4. In Settings, then Keys, generate an auth key. Make it reusable and ephemeral,
+   with the tag `tag:osapi-lab` and the longest expiration, 90 days.
+
+5. Copy the key. Then write it to its file, in the checkout on your machine:
+
+   ```bash
+   (umask 077; mkdir -p .lab/secrets; pbpaste > .lab/secrets/tailscale_auth_key)
+   chmod 600 .lab/secrets/tailscale_auth_key
+   ```
+
+`just deploy` stops before it builds when this file is missing or empty. When
+the key expires, do steps 4 and 5 again. The
+[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#set-up-the-tailnet)
+has the grants for a tailnet with other machines, and the reason for each step.
+
+### Run it
+
 To run the lab, see [Run the lab](CONTRIBUTING.md#run-the-lab). To give agents
 typed tools for the lab, see
 [Drive the lab from an agent](CONTRIBUTING.md#drive-the-lab-from-an-agent). The

@@ -1,0 +1,6 @@
+---
+# The name of the VM on the tailnet, with no domain. The agent and the hostname
+# of the VM do not have the prefix.
+tailnet_hostname: "{{ lab_tailnet_prefix }}{{ inventory_hostname }}"
+# Where the VM has the key while it joins: memory, which no restart keeps.
+tailnet_key_file: /run/osapi-lab-tailscale-key

@@ -116,6 +116,33 @@ locals {
     opensuse = ["rm -rf /var/tmp/zypp.tmp", "zypper --non-interactive --quiet install --no-recommends docker chrony policycoreutils"]
   }
 
+  # Tailscale, from the repository of Tailscale for each distribution. The image
+  # has only the package: the tailnet role of ansible/ joins each clone, and the
+  # auth key is never in an image.
+  install_tailscale = {
+    ubuntu = [
+      "curl -fsSL -o /usr/share/keyrings/tailscale-archive-keyring.gpg https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg",
+      "curl -fsSL -o /etc/apt/sources.list.d/tailscale.list https://pkgs.tailscale.com/stable/ubuntu/noble.tailscale-keyring.list",
+      "apt-get update -q",
+      "DEBIAN_FRONTEND=noninteractive apt-get install -y -q tailscale",
+    ]
+    debian = [
+      "curl -fsSL -o /usr/share/keyrings/tailscale-archive-keyring.gpg https://pkgs.tailscale.com/stable/debian/trixie.noarmor.gpg",
+      "curl -fsSL -o /etc/apt/sources.list.d/tailscale.list https://pkgs.tailscale.com/stable/debian/trixie.tailscale-keyring.list",
+      "apt-get update -q",
+      "DEBIAN_FRONTEND=noninteractive apt-get install -y -q tailscale",
+    ]
+    fedora = [
+      "curl -fsSL -o /etc/yum.repos.d/tailscale.repo https://pkgs.tailscale.com/stable/fedora/tailscale.repo",
+      "dnf install -y -q tailscale",
+    ]
+    opensuse = [
+      "zypper --non-interactive addrepo --gpgcheck --refresh https://pkgs.tailscale.com/stable/opensuse/leap/16.0/tailscale.repo",
+      "zypper --non-interactive --gpg-auto-import-keys refresh tailscale-stable",
+      "zypper --non-interactive --quiet install tailscale",
+    ]
+  }
+
   # Fedora and openSUSE have no provider of their own, so their agents run the
   # generic Linux providers with IGNORE_LINUX and show what osapi skips.
   ignore_linux_dropin = [
@@ -197,6 +224,14 @@ build {
     destination = "/tmp/lab/agent-dropin.conf"
   }
 
+  # The agent dials NATS by its name on the tailnet. An agent that starts first
+  # connects through the hub, and that connection stops when Tailscale gets the
+  # route.
+  provisioner "file" {
+    content     = "[Unit]\nWants=tailscale-online.target\nAfter=tailscale-online.target\n"
+    destination = "/tmp/lab/tailnet.conf"
+  }
+
   provisioner "file" {
     content     = "image=${local.image}\nrevision=${var.revision}\nbuilt=${timestamp()}\n"
     destination = "/tmp/lab/image"
@@ -215,10 +250,18 @@ build {
         "hostnamectl set-hostname ${var.vm}",
       ],
       local.install_packages[var.distro],
+      local.install_tailscale[var.distro],
       local.security_module[var.distro],
       [
         "systemctl enable docker.service",
         "systemctl enable chronyd.service || systemctl enable chrony.service",
+        # The packages of Ubuntu and Debian start the daemon, which makes the
+        # identity of the machine. Each clone must make its own.
+        "systemctl enable tailscaled.service",
+        "systemctl stop tailscaled.service",
+        "rm -rf /var/lib/tailscale",
+        "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d",
+        "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-agent.service.d/tailnet.conf",
         "install -d -m 0755 /etc/osapi /etc/osapi-lab",
         "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
         "install -m 0600 /tmp/lab/osapi.yaml /etc/osapi/osapi.yaml",
