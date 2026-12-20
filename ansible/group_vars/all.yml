@@ -161,8 +161,7 @@ lab_tracing_otlp_port: 4317
 lab_tracing_ui_port: 16686
 
 # The URL of the controller, its API and its UI: the one that its certificate
-# names. Where a person opens the trace UI, as health shows it: set it in the
-# inventory to show a different location.
+# names. Where a person opens the trace UI, as health shows it.
 lab_controller_url: https://{{ lab_controller_addr }}:{{ lab_api_port }}
 lab_tracing_view_url: https://{{ lab_hub_addr }}:{{ lab_tracing_ui_port }}/
 
