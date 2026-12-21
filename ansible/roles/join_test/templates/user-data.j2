@@ -1,0 +1,17 @@
+{% set release = '/run/osapi-release/releases/download/' ~ join_test_version %}
+#cloud-config
+# The file of osapi's guide (operate/join.md, "Join at the first boot"). The
+# install script reads the build from this seed, not from GitHub. The files of
+# the seed have no dots, so the first lines give them the names of a release.
+packages: [curl]
+write_files:
+  - path: /run/osapi-join.txt
+    permissions: "0600"
+    content: {{ (join_test_token.stdout | from_json).join | to_json }}
+runcmd:
+  - mkdir -p /run/osapi-seed {{ release }}
+  - mount -o ro "$(blkid -L cidata || blkid -L CIDATA)" /run/osapi-seed
+  - cp /run/osapi-seed/osapi {{ release }}/osapi_{{ join_test_version[1:] }}_linux_arm64
+  - cp /run/osapi-seed/checksums {{ release }}/checksums.txt
+  - OSAPI_INSTALL_TEST_URL=file:///run/osapi-release sh /run/osapi-seed/install --version {{ join_test_version }} --join /run/osapi-join.txt
+  - rm -f /run/osapi-join.txt

@@ -105,6 +105,7 @@ it.
 | Stop processes and VMs, and start them again    | `just stop`, `just start`          | hub and VMs  |
 | Run osapi's suite on each VM but `controller-1` | `just int`, `just int ubuntu-1`    | the agents   |
 | Run one test of the suite, such as to fix it    | `LAB_INT_RUN=<regexp> just int`    | the agents   |
+| Join a new VM at its first boot, then remove it | `just join-test`                   | a new VM     |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`        | this machine |
 | Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`            | this machine |
 | Remove the lab from the hub                     | `just teardown`                    | the hub      |
