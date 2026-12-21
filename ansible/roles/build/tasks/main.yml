@@ -152,6 +152,20 @@
       - { file: TAG, value: "{{ build_rev.stdout_lines[1] }}" }
       - { file: FINGERPRINT, value: "{{ build_rev.stdout_lines[2] }}" }
 
+# join-test seeds a VM with the linux build and this script, so the two come
+# from one checkout. A checkout with no install.sh leaves none.
+- name: Keep the install script beside the linux build
+  when: "'linux' in build_os"
+  ansible.builtin.shell:
+    cmd: |
+      if [ -f install.sh ]; then
+        cp install.sh "{{ build_bin }}/install.sh"
+      else
+        rm -f "{{ build_bin }}/install.sh"
+      fi
+    chdir: "{{ build_dir }}"
+  changed_when: true
+
 - name: Link osapi to the darwin build
   ansible.builtin.file:
     src: osapi-darwin-arm64

@@ -1,8 +1,9 @@
 ---
 # Clones a new VM from a lab image, and joins it at its first boot with a
-# NoCloud seed: the cloud-config of osapi's guide, the linux build, and
-# install.sh of the osapi checkout. The script reads the build from the seed
-# through OSAPI_INSTALL_TEST_URL, in place of GitHub. The VM joins the tailnet
+# NoCloud seed: the cloud-config of osapi's guide, and the linux build and
+# install.sh of .lab/bin, which the build role takes from one checkout. The
+# script reads the build from the seed through OSAPI_INSTALL_TEST_URL, in place
+# of GitHub. The VM joins the tailnet
 # over SSH, as each VM of the lab does: an auth key in the user data could be
 # read there. When the agent is Ready, the run deletes its admission, logs the
 # VM out of the tailnet, and deletes the VM and the seed, also when a step
@@ -31,6 +32,14 @@
       Run `just deploy` first.
     quiet: true
 
+- name: Refuse a linux build with no install script
+  ansible.builtin.assert:
+    that: (lab_state ~ '/bin/install.sh') is file
+    fail_msg: >-
+      .lab/bin has no install.sh beside the linux build. Run `just build` with lab_osapi_dir at
+      the osapi checkout of the lab's build, then run this again.
+    quiet: true
+
 # A task on the VM that cannot connect would skip the always section, and leave
 # the VM, the seed and the admission. Thus the run goes on, and a later step
 # fails.
@@ -51,7 +60,7 @@
         mode: "0600"
       loop:
         - { src: "{{ lab_state }}/bin/osapi-linux-arm64", dest: osapi }
-        - { src: "{{ lab_osapi_dir | expanduser }}/install.sh", dest: install }
+        - { src: "{{ lab_state }}/bin/install.sh", dest: install }
       loop_control:
         label: "{{ item.dest }}"
 
