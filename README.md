@@ -87,41 +87,6 @@ typed tools for the lab, see
 [design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md)
 tells how the lab works and why it has this design.
 
-### Join a VM at its first boot
-
-`just join-test` joins a new VM as osapi's guide joins a cloud machine. At the
-first boot, cloud-init runs the install script with a join string. Nothing
-connects to the VM to install osapi. Run it in a lab session, after a deploy:
-
-```bash
-just lab-session join-test "just join-test"
-```
-
-The run does these steps:
-
-1. It clones the VM `lab-join-test` from the image of `ubuntu-1` of the last
-   build.
-2. It boots the VM one time. It removes
-   `/etc/cloud/cloud.cfg.d/99_cirruslabs.cfg`, which sets
-   `datasource_list: [None]`, so that cloud-init reads a seed. It runs
-   `cloud-init clean --machine-id`, and stops the VM.
-3. It makes a join token on `controller-1`, with one use, 15 minutes and the
-   label `group=join-test`.
-4. It boots the VM with a NoCloud seed: the cloud-config of the guide, the linux
-   build and `install.sh` of your osapi checkout. The install script reads the
-   build from the seed through `OSAPI_INSTALL_TEST_URL=file://`, not from
-   GitHub.
-5. It joins the VM to the tailnet over SSH, as each VM of the lab joins. The
-   auth key is not in the user data.
-6. It waits until the agent of the VM is `Ready`, with the hostname `join-test`
-   and the label of the token.
-
-Then the run revokes the admission of the agent, logs the VM out of the tailnet,
-and deletes the VM and the seed. It does these steps also when a step before
-them fails. The
-[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-join-at-the-first-boot)
-tells why each step is necessary.
-
 ## 🤝 Contributing
 
 The [Contributing](CONTRIBUTING.md) guide tells how to run the lab, and how to
