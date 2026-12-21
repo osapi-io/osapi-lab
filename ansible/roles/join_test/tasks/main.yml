@@ -3,9 +3,9 @@
 # NoCloud seed: the cloud-config of osapi's guide, and the linux build and
 # install.sh of .lab/bin, which the build role takes from one checkout. The
 # script reads the build from the seed through OSAPI_INSTALL_TEST_URL, in place
-# of GitHub. The VM joins the tailnet
-# over SSH, as each VM of the lab does: an auth key in the user data could be
-# read there. When the agent is Ready, the run deletes its admission, logs the
+# of GitHub. The VM joins the tailnet over SSH, as each VM of the lab does, in
+# the boot before the reset: an auth key in the user data could be read there.
+# When the agent is Ready, the run deletes its admission, logs the
 # VM out of the tailnet, and deletes the VM and the seed, also when a step
 # fails. Runs on the hub, after vm_inventory.
 
@@ -151,6 +151,19 @@
       vars:
         join_test_resolver: dhcp
 
+    # A cloud machine has its network when cloud-init runs the script, and the
+    # network of the lab to NATS is the tailnet. The reset keeps the node of
+    # Tailscale in /var/lib/tailscale, so the VM is on the tailnet at the first
+    # boot of the new machine, before cloud-init starts the agent.
+    - name: Join the VM to the tailnet
+      ansible.builtin.include_role:
+        name: tailnet
+        apply:
+          delegate_to: "{{ join_test_name }}"
+          become: true
+      vars:
+        tailnet_hostname: "{{ lab_tailnet_prefix }}{{ join_test_name }}"
+
     - name: Let cloud-init read a seed, and reset the machine ID
       delegate_to: "{{ join_test_name }}"
       become: true
@@ -192,16 +205,6 @@
       register: join_test_machine
       changed_when: false
       check_mode: false
-
-    # The join string names NATS by its name on the tailnet.
-    - name: Join the VM to the tailnet
-      ansible.builtin.include_role:
-        name: tailnet
-        apply:
-          delegate_to: "{{ join_test_name }}"
-          become: true
-      vars:
-        tailnet_hostname: "{{ lab_tailnet_prefix }}{{ join_test_name }}"
 
     - name: Wait until the agent of the VM is Ready
       delegate_to: localhost
