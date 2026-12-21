@@ -120,30 +120,6 @@
   loop_control:
     label: "{{ item.name }}"
 
-# An image that a build recorded in the last hour stays, also when this
-# build does not clone it: it can be the image of a run that broke the
-# lock, or that a VM is cloned from now (osapi-io/osapi-lab#38).
-- name: Find the images that no VM of this build clones, and no build recorded in the last hour
+- name: Delete the images that no VM uses
   when: lab_images_prune | bool
-  ansible.builtin.shell: |
-    set -u
-    for image in {{ lab_images_prunable | join(' ') }}; do
-      record="{{ lab_hub_state_abs }}/images/$image.fingerprint"
-      if [ -f "$record" ] && [ -n "$(find "$record" -mmin -60)" ]; then
-        continue
-      fi
-      echo "$image"
-    done
-  vars:
-    lab_images_prunable: >-
-      {{ lab_images_present.stdout_lines | select('match', '^img-')
-         | reject('in', lab_vms | map(attribute='name')
-                        | map('regex_replace', '^(.*)$', 'img-\\1-' ~ lab_build_tag) | list) | list }}
-  register: lab_images_old
-  changed_when: false
-  check_mode: false
-- name: Delete the images that no VM of this build clones
-  when: lab_images_prune | bool
-  ansible.builtin.command: tart delete {{ item }}
-  loop: "{{ lab_images_old.stdout_lines | default([]) }}"
-  changed_when: true
+  ansible.builtin.include_tasks: prune.yml

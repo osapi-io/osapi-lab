@@ -260,8 +260,9 @@ different machine stays. Make sure that no run is active, then break it:
 just ansible-run deploy -e lab_lock_break=true
 ```
 
-A run that deletes the images of a different build also keeps each image that a
-build recorded in the last hour.
+A run that deletes the images of a different build keeps each image that a VM on
+the hub was cloned from, and each image that a build recorded in the last hour.
+Thus a deploy back to the build that the VMs ran bakes no image again.
 
 ### Read `just list`
 
