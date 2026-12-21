@@ -149,8 +149,6 @@
 
     - name: Reach the VM
       ansible.builtin.include_tasks: reach.yml
-      vars:
-        join_test_resolver: dhcp
 
     # A cloud machine has its network when cloud-init runs the script, and the
     # network of the lab to NATS is the tailnet. The reset keeps the node of
@@ -165,6 +163,9 @@
       vars:
         tailnet_hostname: "{{ lab_tailnet_prefix }}{{ join_test_name }}"
 
+    # tart stop ends the VM at once, with no shutdown of the guest, and the root
+    # file system of the image commits its journal each 30 seconds. Thus sync
+    # writes the reset to the disk before the stop.
     - name: Let cloud-init read a seed, and reset the machine ID
       delegate_to: "{{ join_test_name }}"
       become: true
@@ -172,21 +173,12 @@
         set -eu
         rm -f /etc/cloud/cloud.cfg.d/99_cirruslabs.cfg
         cloud-init clean --machine-id
+        sync
       changed_when: true
 
     - name: Stop the VM
       ansible.builtin.command: tart stop --timeout 60 {{ join_test_vm }}
       changed_when: true
-
-    # After the reset, the VM asks DHCP with a different client ID, and can get
-    # a different address. The lease of the hub does not name the MAC address
-    # then, so Tart finds the address in the ARP table, which must not have the
-    # old one.
-    - name: Forget the address of the first boot
-      become: true
-      ansible.builtin.command: arp -d {{ join_test_ip.stdout }}
-      changed_when: true
-      failed_when: false
 
     - name: Boot the VM with the seed
       ansible.builtin.command:
@@ -197,8 +189,6 @@
 
     - name: Reach the VM after the reset
       ansible.builtin.include_tasks: reach.yml
-      vars:
-        join_test_resolver: arp
 
     - name: Read the new machine ID
       delegate_to: "{{ join_test_name }}"
