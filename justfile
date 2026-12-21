@@ -282,10 +282,10 @@ int *vms:
         exit 1
     fi
 
-# Join a new VM at its first boot with cloud-init and the install script, as osapi's guide joins a cloud machine, then remove it; run it in a lab-session after a deploy
+# Join a new VM at its first boot with cloud-init and the install script, as osapi's guide joins a cloud machine, then remove it; run it in a lab-session after a deploy, such as `just join-test -e join_test_keep=true`
 [group('lab')]
-join-test:
-    just ansible-run join-test
+join-test *args:
+    just ansible-run join-test {{ args }}
 
 # Remove the lab from the hub; keeps the images and .lab
 [group('lab')]

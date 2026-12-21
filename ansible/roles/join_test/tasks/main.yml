@@ -5,9 +5,10 @@
 # script reads the build from the seed through OSAPI_INSTALL_TEST_URL, in place
 # of GitHub. The VM joins the tailnet over SSH, as each VM of the lab does, in
 # the boot before the reset: an auth key in the user data could be read there.
-# When the agent is Ready, the run deletes its admission, logs the
-# VM out of the tailnet, and deletes the VM and the seed, also when a step
-# fails. Runs on the hub, after vm_inventory.
+# When the agent is Ready, the run deletes its admission, logs the VM out of the
+# tailnet, and deletes the VM and the seed, also when a step fails. A run that
+# fails first shows the logs of the VM, and with join_test_keep keeps the VM.
+# Runs on the hub, after vm_inventory.
 
 - name: Name the VM, its image and the directory of the seed
   ansible.builtin.set_fact:
@@ -239,9 +240,53 @@
         success_msg: >-
           The agent {{ join_test_machine.stdout }} joined at its first boot, and is Ready as
           {{ join_test_agent.hostname }}, with the labels of the token.
-  always:
-    - name: Log the VM out of the tailnet
+  # A run that fails shows what the VM logged, with no value of the join string.
+  rescue:
+    - name: Keep the VM, with -e join_test_keep=true
+      ansible.builtin.set_fact:
+        join_test_kept: "{{ join_test_keep | bool and join_test_name in groups['all'] }}"
+
+    - name: Read the logs of cloud-init and of the agent on the VM
       when: join_test_name in groups['all']
+      delegate_to: "{{ join_test_name }}"
+      become: true
+      ansible.builtin.shell: |
+        {
+          hostname
+          cloud-init status --long
+          tail -n 40 /var/log/cloud-init-output.log
+          systemctl list-jobs --no-pager
+          systemctl status --no-pager --lines=0 osapi-agent
+          journalctl -b --no-pager -n 40 -u osapi-agent
+        } 2>&1
+      register: join_test_logs
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Show the logs of the VM
+      when: join_test_logs.stdout_lines is defined
+      ansible.builtin.debug:
+        msg: "{{ join_test_logs.stdout_lines | map('regex_replace', '(?:(?<=token=)|(?<=creds=)|(?<=pass=))[^& ]+', '<hidden>') | list }}"
+
+    - name: Fail with the step that failed
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_task.name }} failed. The logs of the VM are above."
+  always:
+    - name: Say how to reach the VM that stays
+      when: join_test_kept | default(false) | bool
+      ansible.builtin.debug:
+        msg:
+          - "{{ join_test_vm }} stays until its boot reaches {{ join_test_timeout }} seconds. From this machine:"
+          - >-
+            ssh -F .lab/ssh/config -J lab-hub -i {{ lab_ssh_key }} -o StrictHostKeyChecking=no
+            -o UserKnownHostsFile=/dev/null {{ lab_vm_user }}@{{ hostvars[join_test_name].ansible_host }}
+          - >-
+            To remove it before that: sudo tailscale logout on the VM, then tart delete {{ join_test_vm }}
+            on the hub. The next run deletes its admission.
+
+    - name: Log the VM out of the tailnet
+      when: join_test_name in groups['all'] and not join_test_kept | default(false) | bool
       ansible.builtin.include_role:
         name: tailnet
         tasks_from: leave
@@ -250,6 +295,7 @@
           become: true
 
     - name: Delete the VM
+      when: not join_test_kept | default(false) | bool
       ansible.builtin.shell: |
         tart stop {{ join_test_vm }} 2>/dev/null || true
         tart delete {{ join_test_vm }} 2>/dev/null || true
@@ -280,4 +326,5 @@
       failed_when: false
 
     - name: Delete the admission of the VM
+      when: not join_test_kept | default(false) | bool
       ansible.builtin.include_tasks: admission.yml

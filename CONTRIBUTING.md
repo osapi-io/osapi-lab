@@ -257,7 +257,16 @@ just lab-session join-test "just join-test"
 
 At its end, also when a step fails, the run logs the VM out of the tailnet,
 deletes the VM and the seed, revokes the join token, and deletes the admission
-of the VM. The
+of the VM. When a step fails, the run first shows the logs of cloud-init and of
+the agent of the VM. To read more on the VM, keep it:
+
+```bash
+just lab-session join-test "just join-test -e join_test_keep=true"
+```
+
+A run that fails then keeps the VM, its tailnet node and its admission, and
+tells you how to reach the VM and remove it. The VM stops 30 minutes after its
+boot. The
 [design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-join-at-the-first-boot)
 has the steps of the run, and tells why each step is necessary.
 

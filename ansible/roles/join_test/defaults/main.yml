@@ -17,3 +17,8 @@ join_test_version: v0.0.0
 # The seconds that each boot of the VM can run. Thus a run that stops before
 # its end leaves no VM that runs for longer.
 join_test_timeout: 1800
+# true keeps the VM of a run that fails, with its tailnet node and its
+# admission, so that you can read its logs: -e join_test_keep=true. The run
+# still deletes the seed and revokes the token. The VM stops when its boot
+# reaches join_test_timeout.
+join_test_keep: false
