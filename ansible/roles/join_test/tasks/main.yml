@@ -4,7 +4,7 @@
 # install.sh of the osapi checkout. The script reads the build from the seed
 # through OSAPI_INSTALL_TEST_URL, in place of GitHub. The VM joins the tailnet
 # over SSH, as each VM of the lab does: an auth key in the user data could be
-# read there. When the agent is Ready, the run revokes its admission, logs the
+# read there. When the agent is Ready, the run deletes its admission, logs the
 # VM out of the tailnet, and deletes the VM and the seed, also when a step
 # fails. Runs on the hub, after vm_inventory.
 
@@ -64,6 +64,9 @@
       args:
         executable: /bin/bash
       changed_when: true
+
+    - name: Delete the admission of an earlier run
+      ansible.builtin.include_tasks: admission.yml
 
     - name: Make a join token of one use and 15 minutes
       delegate_to: "{{ lab_controller_vm }}"
@@ -264,23 +267,5 @@
       changed_when: true
       failed_when: false
 
-    - name: List the admission records
-      delegate_to: localhost
-      ansible.builtin.command:
-        argv: "{{ lab_cli + ['client', 'admission', 'list', '--json'] }}"
-      register: join_test_admission
-      changed_when: false
-      check_mode: false
-
-    # The VM of an earlier run that stopped before its end has the same hostname.
-    - name: Revoke the admission of the VM
-      delegate_to: localhost
-      ansible.builtin.command:
-        argv: "{{ lab_cli + ['client', 'admission', 'revoke', '--machine-id', item] }}"
-      vars:
-        join_test_admitted: "{{ (join_test_admission.stdout | from_json)['items'] | selectattr('state', 'equalto', 'admitted') | list }}"
-      loop: >-
-        {{ (join_test_admitted | selectattr('hostname', 'equalto', join_test_name) | map(attribute='machine_id') | list
-            + join_test_admitted | selectattr('machine_id', 'equalto', join_test_machine.stdout | default('')) | map(attribute='machine_id') | list)
-           | unique }}
-      changed_when: true
+    - name: Delete the admission of the VM
+      ansible.builtin.include_tasks: admission.yml

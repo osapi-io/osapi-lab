@@ -1,0 +1,25 @@
+---
+# Deletes each admission record, in each state, with the hostname of the VM or
+# its machine ID. A revoke keeps a record, and the VM of an earlier run that
+# stopped before its end holds the hostname, so the controller refuses the next
+# join with that hostname. Runs on the hub, before the token and after the run.
+
+- name: List the admission records
+  delegate_to: localhost
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'admission', 'list', '--json'] }}"
+  register: join_test_admission
+  changed_when: false
+  check_mode: false
+
+- name: Delete the admission of the VM
+  delegate_to: localhost
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'admission', 'delete', '--machine-id', item] }}"
+  vars:
+    join_test_records: "{{ (join_test_admission.stdout | default('{\"items\": []}', true) | from_json)['items'] }}"
+  loop: >-
+    {{ (join_test_records | selectattr('hostname', 'equalto', join_test_name) | map(attribute='machine_id') | list
+        + join_test_records | selectattr('machine_id', 'equalto', join_test_machine.stdout | default('')) | map(attribute='machine_id') | list)
+       | unique }}
+  changed_when: true
