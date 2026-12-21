@@ -1,9 +1,13 @@
 ---
-# Finds the address of the VM with the resolver join_test_resolver, adds the VM
-# to the inventory, and waits until it answers SSH. Ansible gets to it through
-# the hub, as to each VM of the lab.
+# Finds the address of the VM, adds the VM to the inventory, and waits until it
+# answers SSH. Ansible gets to it through the hub, as to each VM of the lab.
+#
+# The guest agent of Tart gives the address that the VM has. After the reset,
+# the VM asks DHCP with a different client ID and can get a different address:
+# the lease file of the hub keeps the old address for the MAC, and the ARP table
+# can also name the address of docker0 in the VM.
 - name: Wait for an address of the VM
-  ansible.builtin.command: tart ip --resolver {{ join_test_resolver }} --wait 180 {{ join_test_vm }}
+  ansible.builtin.command: tart ip --resolver agent --wait 180 {{ join_test_vm }}
   register: join_test_ip
   changed_when: false
   check_mode: false
