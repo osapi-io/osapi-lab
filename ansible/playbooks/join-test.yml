@@ -1,0 +1,26 @@
+---
+# Joins a new VM at its first boot, as osapi's guide joins a cloud machine, and
+# removes it after: `just join-test`. It holds the lock, because it clones a VM
+# on the hub.
+
+- name: Lock
+  ansible.builtin.import_playbook: lock.yml
+
+- name: Join a VM at its first boot
+  hosts: hub
+  gather_facts: true
+  gather_subset: [min]
+  environment:
+    PATH: "{{ lab_hub_path }}"
+  tasks:
+    - name: Find the running VMs
+      ansible.builtin.include_role:
+        name: vm_inventory
+        tasks_from: find
+
+    - name: Join a VM at its first boot
+      ansible.builtin.include_role:
+        name: join_test
+
+- name: Unlock
+  ansible.builtin.import_playbook: unlock.yml

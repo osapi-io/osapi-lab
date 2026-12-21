@@ -1,0 +1,19 @@
+---
+# A new VM that joins at its first boot, as osapi's guide joins a cloud machine
+# (operate/join.md, "Join at the first boot"): cloud-init runs the install
+# script with a join string, and nothing connects to the VM to install osapi.
+
+# The hostname of the VM and of its agent. The VM is lab-<name> in Tart and
+# osapi-lab-<name> on the tailnet.
+join_test_name: join-test
+# The VM of lab_vms whose image of the last build the VM is cloned from.
+join_test_image: ubuntu-1
+# The labels of the join token. The agent must get them.
+join_test_labels:
+  group: join-test
+# The version that the install script names. The seed holds the build, so the
+# version only names its files.
+join_test_version: v0.0.0
+# The seconds that each boot of the VM can run. Thus a run that stops before
+# its end leaves no VM that runs for longer.
+join_test_timeout: 1800

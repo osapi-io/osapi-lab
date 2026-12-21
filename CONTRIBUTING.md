@@ -105,6 +105,7 @@ it.
 | Stop processes and VMs, and start them again    | `just stop`, `just start`          | hub and VMs  |
 | Run osapi's suite on each VM but `controller-1` | `just int`, `just int ubuntu-1`    | the agents   |
 | Run one test of the suite, such as to fix it    | `LAB_INT_RUN=<regexp> just int`    | the agents   |
+| Join a new VM at its first boot, then remove it | `just join-test`                   | a new VM     |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`        | this machine |
 | Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`            | this machine |
 | Remove the lab from the hub                     | `just teardown`                    | the hub      |
@@ -244,13 +245,29 @@ Each mode has its own store. The first run of a mode starts with no jobs and no
 audit log. The store of the other mode stays, and the lab uses it again after
 the next change.
 
+### Join a VM at its first boot
+
+`just join-test` joins a new VM as osapi's guide joins a cloud machine. At the
+first boot, cloud-init runs the install script with a join string. Nothing
+connects to the VM to install osapi. Run it in a lab session, after a deploy:
+
+```bash
+just lab-session join-test "just join-test"
+```
+
+At its end, also when a step fails, the run logs the VM out of the tailnet,
+deletes the VM and the seed, revokes the join token, and deletes the admission
+of the VM. The
+[design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-join-at-the-first-boot)
+has the steps of the run, and tells why each step is necessary.
+
 ### One run at a time
 
 Only one run can change the images and the VMs. `deploy`, `bump`, `rebuild`,
-`restart`, `build` and `teardown` take a lock on the hub, `~/.osapi-lab/lock`,
-and give it back when they end. A second run stops with the name of the run that
-holds the lock: its machine, its process, its build and its start time. Two runs
-at once delete each other's images (#38).
+`restart`, `build`, `join-test` and `teardown` take a lock on the hub,
+`~/.osapi-lab/lock`, and give it back when they end. A second run stops with the
+name of the run that holds the lock: its machine, its process, its build and its
+start time. Two runs at once delete each other's images (#38).
 
 A run that stops before its end keeps the lock. The next run on the same machine
 sees that the process is gone, and breaks the lock. A lock from a run on a
@@ -260,8 +277,9 @@ different machine stays. Make sure that no run is active, then break it:
 just ansible-run deploy -e lab_lock_break=true
 ```
 
-A run that deletes the images of a different build also keeps each image that a
-build recorded in the last hour.
+A run that deletes the images of a different build keeps each image that a VM on
+the hub was cloned from, and each image that a build recorded in the last hour.
+Thus a deploy back to the build that the VMs ran bakes no image again.
 
 ### Read `just list`
 

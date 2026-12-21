@@ -4,6 +4,6 @@
 # that upgrades in place gets an image only while it does not exist.
 lab_images_vms: "{{ lab_replace_vms }}"
 lab_images_rebuild: "{{ lab_mode == 'rebuild' }}"
-# Delete the images that no VM of this build clones. Only a run on each VM
+# Delete the images that no VM uses (tasks/prune.yml). Only a run on each VM
 # prunes: a run on some VMs leaves the images that the others run from.
 lab_images_prune: "{{ lab_mode in ['deploy', 'rebuild'] and not lab_only_vms }}"

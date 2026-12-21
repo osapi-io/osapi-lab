@@ -1,0 +1,27 @@
+---
+# Finds the address of the VM with the resolver join_test_resolver, adds the VM
+# to the inventory, and waits until it answers SSH. Ansible gets to it through
+# the hub, as to each VM of the lab.
+- name: Wait for an address of the VM
+  ansible.builtin.command: tart ip --resolver {{ join_test_resolver }} --wait 180 {{ join_test_vm }}
+  register: join_test_ip
+  changed_when: false
+  check_mode: false
+
+- name: Add the VM to the inventory
+  ansible.builtin.add_host:
+    name: "{{ join_test_name }}"
+    ansible_host: "{{ join_test_ip.stdout }}"
+    ansible_user: "{{ lab_vm_user }}"
+    ansible_ssh_private_key_file: "{{ lab_ssh_key }}"
+    # A new clone has a new host key, so the check is off for the VM only. The
+    # jump to the hub checks the hub's key.
+    ansible_ssh_common_args: >-
+      -o ProxyJump={{ (ansible_user ~ '@') if ansible_user is defined else '' }}{{ ansible_host }}
+      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5
+  changed_when: false
+
+- name: Wait until the VM answers SSH
+  delegate_to: "{{ join_test_name }}"
+  ansible.builtin.wait_for_connection:
+    timeout: 120

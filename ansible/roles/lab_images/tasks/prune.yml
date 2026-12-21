@@ -1,0 +1,64 @@
+---
+# Deletes each image that no VM uses. An image stays when a VM of this build
+# clones it, when a VM on the hub was cloned from it, or when a build recorded
+# it in the last hour. A VM runs from its image until a run clones it again,
+# and a deploy back to its build clones it from the same image: on 20 December
+# 2026 a deploy deleted the six images that the VMs ran, and the next deploy
+# baked four of them again. A record of the last hour can be the image of a
+# run that broke the lock, or that a VM is cloned from now
+# (osapi-io/osapi-lab#38). Runs on the hub, after the bake.
+
+# lab_vm records the image of each clone first in vms/<vm>.source.
+- name: Read the image that each VM on the hub was cloned from
+  ansible.builtin.shell: |
+    set -u
+    for vm in {{ lab_images_present.stdout_lines | select('match', '^lab-') | map('regex_replace', '^lab-', '') | join(' ') }}; do
+      record="{{ lab_hub_state_abs }}/vms/$vm.source"
+      if [ -f "$record" ]; then cut -d' ' -f1 "$record"; fi
+    done
+  register: lab_images_cloned
+  changed_when: false
+  check_mode: false
+
+# No backslash: a >- scalar keeps both of '\\1', and the name is then img-\1-<tag>.
+- name: Name the images that a VM uses
+  ansible.builtin.set_fact:
+    lab_images_used: >-
+      {{ lab_vms | map(attribute='name') | map('regex_replace', '^', 'img-')
+         | map('regex_replace', '$', '-' ~ lab_build_tag) | list
+         + lab_images_cloned.stdout_lines }}
+
+- name: Find the images that no VM uses, and no build recorded in the last hour
+  ansible.builtin.shell: |
+    set -u
+    for image in {{ lab_images_present.stdout_lines | select('match', '^img-') | reject('in', lab_images_used) | join(' ') }}; do
+      record="{{ lab_hub_state_abs }}/images/$image.fingerprint"
+      if [ -f "$record" ] && [ -n "$(find "$record" -mmin -60)" ]; then
+        continue
+      fi
+      echo "$image"
+    done
+  register: lab_images_old
+  changed_when: false
+  check_mode: false
+
+- name: Delete the images that no VM uses
+  ansible.builtin.command: tart delete {{ item }}
+  loop: "{{ lab_images_old.stdout_lines }}"
+  changed_when: true
+
+- name: List the images that stay
+  ansible.builtin.command: tart list --quiet --source local
+  register: lab_images_kept_now
+  changed_when: false
+  check_mode: false
+
+- name: Check that each image that a VM uses stays
+  vars:
+    lab_images_lost: >-
+      {{ lab_images_used | select('in', lab_images_present.stdout_lines)
+         | reject('in', lab_images_kept_now.stdout_lines) | list }}
+  ansible.builtin.assert:
+    that: lab_images_lost | length == 0
+    fail_msg: The prune deleted {{ lab_images_lost | join(', ') }}, which a VM uses.
+    quiet: true

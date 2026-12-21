@@ -1,0 +1,271 @@
+---
+# Clones a new VM from a lab image, and joins it at its first boot with a
+# NoCloud seed: the cloud-config of osapi's guide, the linux build, and
+# install.sh of the osapi checkout. The script reads the build from the seed
+# through OSAPI_INSTALL_TEST_URL, in place of GitHub. The VM joins the tailnet
+# over SSH, as each VM of the lab does: an auth key in the user data could be
+# read there. When the agent is Ready, the run deletes its admission, logs the
+# VM out of the tailnet, and deletes the VM and the seed, also when a step
+# fails. Runs on the hub, after vm_inventory.
+
+- name: Name the VM, its image and the directory of the seed
+  ansible.builtin.set_fact:
+    join_test_vm: lab-{{ join_test_name }}
+    join_test_source: img-{{ join_test_image }}-{{ lab_build_tag }}
+    join_test_dir: "{{ lab_hub_state_abs }}/join-test"
+
+- name: List the images on the hub
+  ansible.builtin.command: tart list --quiet --source local
+  register: join_test_images
+  changed_when: false
+  check_mode: false
+
+- name: Refuse a run with no image of the last build, or no controller
+  ansible.builtin.assert:
+    that:
+      - lab_build_tag | length > 0
+      - join_test_source in join_test_images.stdout_lines
+      - lab_controller_vm in groups['vms'] | default([])
+    fail_msg: >-
+      The run needs the image {{ join_test_source }} and a running {{ lab_controller_vm }}.
+      Run `just deploy` first.
+    quiet: true
+
+# A task on the VM that cannot connect would skip the always section, and leave
+# the VM, the seed and the admission. Thus the run goes on, and a later step
+# fails.
+- name: Join a VM at its first boot, and remove it
+  ignore_unreachable: true
+  block:
+    - name: Create the directory of the seed
+      ansible.builtin.file:
+        path: "{{ join_test_dir }}/seed"
+        state: directory
+        mode: "0700"
+
+    # The ISO drops the dots of a file name, so no file of the seed has one.
+    - name: Copy the linux build and the install script to the seed
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ join_test_dir }}/seed/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { src: "{{ lab_state }}/bin/osapi-linux-arm64", dest: osapi }
+        - { src: "{{ lab_osapi_dir | expanduser }}/install.sh", dest: install }
+      loop_control:
+        label: "{{ item.dest }}"
+
+    - name: Write the checksum of the build, as checksums.txt of a release has it
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ join_test_dir }}/seed"
+        sum=$(shasum -a 256 osapi | cut -d' ' -f1)
+        echo "$sum  osapi_{{ join_test_version[1:] }}_linux_arm64" > checksums
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Delete the admission of an earlier run
+      ansible.builtin.include_tasks: admission.yml
+
+    - name: Make a join token of one use and 15 minutes
+      delegate_to: "{{ lab_controller_vm }}"
+      become: true
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/osapi
+          - -f
+          - /etc/osapi/controller.yaml
+          - controller
+          - join
+          - token
+          - create
+          - --uses
+          - "1"
+          - --expires
+          - 15m
+          - --labels
+          - "{{ join_test_labels.items() | map('join', '=') | join(',') }}"
+          - --json
+      register: join_test_token
+      changed_when: true
+      no_log: true
+
+    - name: Write the user data and the meta data of the seed
+      no_log: true
+      diff: false
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ join_test_dir }}/seed/{{ item }}"
+        mode: "0600"
+      loop: [user-data, meta-data]
+
+    # cloud-init finds a NoCloud seed on a volume with the label cidata.
+    - name: Make the seed disk
+      ansible.builtin.command:
+        argv:
+          - hdiutil
+          - makehybrid
+          - -quiet
+          - -ov
+          - -iso
+          - -joliet
+          - -default-volume-name
+          - cidata
+          - -o
+          - "{{ join_test_dir }}/seed.iso"
+          - "{{ join_test_dir }}/seed"
+      changed_when: true
+
+    - name: Delete the VM of an earlier run
+      ansible.builtin.shell: |
+        tart stop {{ join_test_vm }} 2>/dev/null || true
+        tart delete {{ join_test_vm }} 2>/dev/null || true
+      changed_when: true
+
+    - name: Clone the VM from the image
+      ansible.builtin.command: tart clone {{ join_test_source }} {{ join_test_vm }}
+      changed_when: true
+
+    # The image reads no seed: the config of Cirrus Labs sets datasource_list to
+    # [None]. This boot removes that config and resets cloud-init and the
+    # machine ID, so the next boot is the first boot of a new machine.
+    - name: Boot the VM one time with no seed
+      ansible.builtin.command:
+        argv: [tart, run, --no-graphics, "{{ join_test_vm }}"]
+      async: "{{ join_test_timeout }}"
+      poll: 0
+      changed_when: true
+
+    - name: Reach the VM
+      ansible.builtin.include_tasks: reach.yml
+      vars:
+        join_test_resolver: dhcp
+
+    - name: Let cloud-init read a seed, and reset the machine ID
+      delegate_to: "{{ join_test_name }}"
+      become: true
+      ansible.builtin.shell: |
+        set -eu
+        rm -f /etc/cloud/cloud.cfg.d/99_cirruslabs.cfg
+        cloud-init clean --machine-id
+      changed_when: true
+
+    - name: Stop the VM
+      ansible.builtin.command: tart stop --timeout 60 {{ join_test_vm }}
+      changed_when: true
+
+    # After the reset, the VM asks DHCP with a different client ID, and can get
+    # a different address. The lease of the hub does not name the MAC address
+    # then, so Tart finds the address in the ARP table, which must not have the
+    # old one.
+    - name: Forget the address of the first boot
+      become: true
+      ansible.builtin.command: arp -d {{ join_test_ip.stdout }}
+      changed_when: true
+      failed_when: false
+
+    - name: Boot the VM with the seed
+      ansible.builtin.command:
+        argv: [tart, run, --no-graphics, --disk, "{{ join_test_dir }}/seed.iso:ro", "{{ join_test_vm }}"]
+      async: "{{ join_test_timeout }}"
+      poll: 0
+      changed_when: true
+
+    - name: Reach the VM after the reset
+      ansible.builtin.include_tasks: reach.yml
+      vars:
+        join_test_resolver: arp
+
+    - name: Read the new machine ID
+      delegate_to: "{{ join_test_name }}"
+      ansible.builtin.command: cat /etc/machine-id
+      register: join_test_machine
+      changed_when: false
+      check_mode: false
+
+    # The join string names NATS by its name on the tailnet.
+    - name: Join the VM to the tailnet
+      ansible.builtin.include_role:
+        name: tailnet
+        apply:
+          delegate_to: "{{ join_test_name }}"
+          become: true
+      vars:
+        tailnet_hostname: "{{ lab_tailnet_prefix }}{{ join_test_name }}"
+
+    - name: Wait until the agent of the VM is Ready
+      delegate_to: localhost
+      ansible.builtin.command:
+        argv: "{{ lab_cli + ['client', 'agent', 'list', '--json'] }}"
+      vars:
+        join_test_ready: >-
+          {{ (join_test_agents.stdout | default('{"items": []}', true) | from_json)['items']
+             | selectattr('machine_id', 'defined') | selectattr('machine_id', 'equalto', join_test_machine.stdout)
+             | selectattr('state', 'equalto', 'Ready') | list }}
+      register: join_test_agents
+      until: join_test_agents.rc == 0 and join_test_ready | length > 0
+      retries: 90
+      delay: 5
+      changed_when: false
+      check_mode: false
+
+    - name: Check the hostname and the labels of the agent
+      vars:
+        join_test_agent: >-
+          {{ (join_test_agents.stdout | from_json)['items'] | selectattr('machine_id', 'defined')
+             | selectattr('machine_id', 'equalto', join_test_machine.stdout) | first }}
+        join_test_agent_labels: "{{ join_test_agent.labels | default({}) }}"
+      ansible.builtin.assert:
+        that:
+          - join_test_agent.hostname == join_test_name
+          - join_test_agent_labels == join_test_agent_labels | combine(join_test_labels)
+        fail_msg: >-
+          The agent {{ join_test_machine.stdout }} is Ready as {{ join_test_agent.hostname }}, with the
+          labels {{ join_test_agent_labels }}. The seed names {{ join_test_name }}, and the token has
+          {{ join_test_labels }}.
+        success_msg: >-
+          The agent {{ join_test_machine.stdout }} joined at its first boot, and is Ready as
+          {{ join_test_agent.hostname }}, with the labels of the token.
+  always:
+    - name: Log the VM out of the tailnet
+      when: join_test_name in groups['all']
+      ansible.builtin.include_role:
+        name: tailnet
+        tasks_from: leave
+        apply:
+          delegate_to: "{{ join_test_name }}"
+          become: true
+
+    - name: Delete the VM
+      ansible.builtin.shell: |
+        tart stop {{ join_test_vm }} 2>/dev/null || true
+        tart delete {{ join_test_vm }} 2>/dev/null || true
+      changed_when: true
+
+    - name: Delete the seed, which has the join string
+      ansible.builtin.file:
+        path: "{{ join_test_dir }}"
+        state: absent
+
+    # A token that admitted the VM has no use left, and is gone.
+    - name: Revoke the join token
+      when: join_test_token.stdout | default('') | length > 0
+      delegate_to: "{{ lab_controller_vm }}"
+      become: true
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/osapi
+          - -f
+          - /etc/osapi/controller.yaml
+          - controller
+          - join
+          - token
+          - revoke
+          - --id
+          - "{{ (join_test_token.stdout | from_json).id }}"
+      changed_when: true
+      failed_when: false
+
+    - name: Delete the admission of the VM
+      ansible.builtin.include_tasks: admission.yml
