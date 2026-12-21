@@ -158,13 +158,15 @@
   when: "'linux' in build_os"
   ansible.builtin.shell:
     cmd: |
+      dest="{{ build_bin }}/install.sh"
       if [ -f install.sh ]; then
-        cp install.sh "{{ build_bin }}/install.sh"
-      else
-        rm -f "{{ build_bin }}/install.sh"
+        cmp -s install.sh "$dest" || { cp install.sh "$dest"; echo changed; }
+      elif [ -e "$dest" ]; then
+        rm -f "$dest"; echo changed
       fi
     chdir: "{{ build_dir }}"
-  changed_when: true
+  register: build_install
+  changed_when: "'changed' in build_install.stdout"
 
 - name: Link osapi to the darwin build
   ansible.builtin.file:
