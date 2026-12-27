@@ -171,8 +171,10 @@ int *vms:
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
-    # The suite needs about 21 minutes on a VM of the lab: more than go test's
-    # default of 10m, and than the 20m of osapi's go-int workflow.
+    # The suite needs up to 31 minutes on a VM of the lab when five VMs run it
+    # at the same time, because their runs share one controller: more than
+    # go test's default of 10m, and than the 30m of osapi's go-int workflow,
+    # whose runs each have a controller.
     # The suite has two clients: the CLI, and the SDK, which sends each request
     # of the CLI through its typed method for the operation, as osapi's go-int
     # workflow does. One VM runs both. Two or more VMs take one each, in turn,
@@ -226,7 +228,7 @@ int *vms:
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
                 OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
-                GOFLAGS="-timeout=30m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1 &&
+                GOFLAGS="-timeout=45m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1 &&
                 ! grep -qF '[no tests to run]' "$log"; then
                 echo ok > "${log%.log}.result"
             else
