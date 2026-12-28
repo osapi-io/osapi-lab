@@ -29,6 +29,7 @@
         "ansible-lint",
         "Conventional Commits",
         "dependency-review",
+      "extension",
         "just-lint",
         "markdown-lint"
       ]
