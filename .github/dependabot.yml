@@ -19,5 +19,11 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    # The ansible package bundles collections from Ansible Galaxy. An attacker
+    # got into Galaxy on 7 December 2026, so a release of ansible after that
+    # date can hold a changed collection. Keep 14.7.0, from 1 December, until
+    # Red Hat names the affected releases. Then remove this ignore.
+    ignore:
+      - dependency-name: "ansible"
     commit-message:
       prefix: chore
