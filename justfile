@@ -291,6 +291,80 @@ int *vms:
         exit 1
     fi
 
+# Build osapi with osapi xbuild and the sample extension extensions/acme for each OS of the lab, put it on each VM with the apply, call each part, then run the suite on the VMs named, as `just int` does, and the denials tool of osapi-mcp on each VM, such as `just xbuild ubuntu-1 fedora-1`; run it in a lab-session, with `just mcp` running. The run approves the module of the sample, so that the controller signs the build. -e arguments go to `just bump`. A `just bump` after it puts the go build back
+[group('lab')]
+xbuild *args:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    {{ awake }}
+    bump=() vms=()
+    set -- {{ args }}
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -e | --extra-vars) bump+=("$1" "${2:?$1 needs a value}") && shift ;;
+            -*) bump+=("$1") ;;
+            *) vms+=("$1") ;;
+        esac
+        shift
+    done
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    just bump -e build_extension=extensions/acme ${bump[@]+"${bump[@]}"} || exit 1
+    osapi=(.lab/bin/osapi -f .lab/config/osapi.yaml)
+    failed=()
+    # The suite does not call the parts of the sample, so the run calls each
+    # one: the denials tool then reads the reads of the behavior too.
+    for call in "client extension list" "client acme.greet list"; do
+        echo "== osapi $call"
+        read -ra args <<< "$call"
+        "${osapi[@]}" "${args[@]}" || failed+=("$call")
+    done
+    # The CLI exits 0 when a host fails, because it prints the row of the host.
+    # Thus the run reads the answer of the behavior and of the reconciler with
+    # --json, and fails the call on a host or a status that is not ok.
+    echo "== osapi client node acme.grub get --target _all --json"
+    out=$("${osapi[@]}" client node acme.grub get --target _all --json)
+    jaq -r '(.results[]? | "  \(.hostname)  \(.status)  \(.error // "")"),
+        (.error // empty | "  error: \(.)")' <<< "$out" 2>/dev/null
+    jaq -e '(.results | length > 0) and all(.results[]; .status == "ok")' <<< "$out" > /dev/null 2>&1 ||
+        failed+=(acme.grub)
+    echo "== osapi client reconciler get --name acme.tick --json"
+    out=$("${osapi[@]}" client reconciler get --name acme.tick --json)
+    jaq -r 'if .error then "  error: \(.error)"
+        else "  \(.name)  \(.status)  \(.last_error // "")" end' <<< "$out" 2>/dev/null
+    jaq -e '.status == "healthy"' <<< "$out" > /dev/null 2>&1 || failed+=(acme.tick)
+    just int ${vms[@]+"${vms[@]}"} || failed+=(int)
+    # The tool of osapi-mcp reads ausearch and journalctl -k on each VM. A
+    # denial of the domain or the profile of osapi fails the run, as in osapi's
+    # Go Integration. A VM that the tool cannot read fails it too.
+    echo "== denials since $since"
+    mcp=http://127.0.0.1:8765/mcp
+    hdr=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+    sid=$(curl -sf -m 10 -D - -o /dev/null "${hdr[@]}" "$mcp" \
+        -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"just-xbuild","version":"0"}}}' |
+        awk -F': ' 'tolower($1) == "mcp-session-id" {print $2}' | tr -d '\r')
+    if [ -z "$sid" ]; then
+        echo "   FAIL  the MCP server does not answer at $mcp: just mcp"
+        failed+=(denials)
+    else
+        curl -sf -m 10 -o /dev/null "${hdr[@]}" -H "Mcp-Session-Id: $sid" "$mcp" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        out=$(curl -sf -m 300 "${hdr[@]}" -H "Mcp-Session-Id: $sid" "$mcp" \
+            -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"denials","arguments":{"since":"'"$since"'"}}}' |
+            sed -n 's/^data: //p' | jaq -c '.result.structuredContent')
+        jaq -r '.vms[] | .vm as $vm | (.error // empty | "   \($vm)  error: \(.)"),
+            (.denials[] | "   \($vm)  \(.kind)  \(.source)  \(.target)  \(.class) \(.permissions)  x\(.count)  \(.command // "")")' <<< "$out" 2>/dev/null
+        if jaq -e '(.vms | length > 0) and
+            ([.vms[] | select(.error), (.denials[] | select(.source | test("osapi")))] | length == 0)' <<< "$out" > /dev/null 2>&1; then
+            echo "   ok    no denial of osapi on $(jaq -r '[.vms[].vm] | join(" ")' <<< "$out")"
+        else
+            echo "   FAIL  a denial of osapi, or a VM that the tool did not read"
+            failed+=(denials)
+        fi
+    fi
+    if [ ${#failed[@]} -gt 0 ]; then
+        echo "failed: ${failed[*]}"
+        exit 1
+    fi
+
 # Join a new VM at its first boot with cloud-init and the install script, as osapi's guide joins a cloud machine, then remove it; run it in a lab-session after a deploy, such as `just join-test -e join_test_keep=true`
 [group('lab')]
 join-test *args:

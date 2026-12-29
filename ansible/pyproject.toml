@@ -4,8 +4,8 @@ version = "0"
 description = "Ansible for osapi-lab, run through uv from this directory"
 requires-python = ">=3.12"
 dependencies = [
-  # The full package, not ansible-core: it bundles community.general and
-  # community.crypto, which the roles use.
+  # The full package, not ansible-core: it bundles community.crypto, whose
+  # openssh_keypair the secrets role uses. Each other task is ansible.builtin.
   "ansible",
 ]
 

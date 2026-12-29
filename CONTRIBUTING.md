@@ -107,6 +107,7 @@ it.
 | Stop processes and VMs, and start them again    | `just stop`, `just start`          | hub and VMs  |
 | Run osapi's suite on each VM but `controller-1` | `just int`, `just int ubuntu-1`    | the agents   |
 | Run one test of the suite, such as to fix it    | `LAB_INT_RUN=<regexp> just int`    | the agents   |
+| Run the suite on a build with an extension      | `just xbuild ubuntu-1 fedora-1`    | hub and VMs  |
 | Join a new VM at its first boot, then remove it | `just join-test`                   | a new VM     |
 | Give agents the tools of the lab over MCP       | `just mcp`, `just mcp-stop`        | this machine |
 | Let `just mcp` admit its builds (one time)      | `just firewall-sudoers`            | this machine |
@@ -271,6 +272,54 @@ tells you how to reach the VM and remove it. The VM stops 30 minutes after its
 boot. The
 [design page](https://github.com/osapi-io/specs/blob/main/components/osapi-lab/README.md#the-join-at-the-first-boot)
 has the steps of the run, and tells why each step is necessary.
+
+### Run the lab on a build with an extension
+
+`just deploy` and `just bump` build osapi with `go build`, so no extension runs
+in them. `just xbuild` builds osapi with `osapi xbuild` and the sample extension
+`extensions/acme`, which has a part of each kind: the behavior `acme.grub`, the
+gohai collector `acme.hostname`, the endpoint group `acme.greet` and the
+reconciler `acme.tick`. Start `just mcp` first, then run it in a session:
+
+```bash
+just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
+just bump                                       # back to the go build
+```
+
+1. It runs `just bump -e build_extension=extensions/acme`, with each `-e` that
+   you give, such as `-e lab_osapi_dir=<checkout>`. The build role puts the
+   module in a module proxy in `.lab/xbuild`, at a version from a hash of its
+   files. Then `osapi xbuild` builds darwin and linux from your checkout with
+   that version.
+2. `osapi cluster apply` asks the controller to sign the linux build. The first
+   build of a version waits for an approval of the module. The lab owns its
+   fleet, so the run approves the pending request of the sample, and of no other
+   module, with the admin token of `.lab/config/osapi.yaml`. Then it applies
+   again. The output names the request.
+3. It calls each part, then runs `just int` on the VMs that you name. A call of
+   the behavior fails the run when a host does not have the status `ok`. A call
+   of the reconciler fails the run when its status is not `healthy`. The CLI
+   exits 0 when a host fails, so the run reads each answer with `--json`.
+4. It reads the denials of each VM since its start with the `denials` tool of
+   the MCP server. A denial of `osapi_agent_t` or of the profile `osapi-agent`
+   fails the run, and so does a VM that the tool cannot read.
+
+The behavior reads `/etc/default/grub`, and the collector reads `/etc/hostname`.
+The policy of a go build does not let the agent read them: the AppArmor profile
+does not have their paths, and the SELinux module does not have their types,
+`bootloader_etc_t` and `hostname_etc_t`. Thus a build whose policy has no rule
+for the read of the behavior fails the run at step 3. A denial of the read of
+the behavior or of the collector fails it at step 4. On openSUSE, the denials
+tool finds no denial for a read that the policy refuses. Thus on openSUSE the
+run does not find a refused read of the collector.
+
+A module of a directory, `--with <module>=<dir>`, has no `go.sum` hash, and the
+controller signs no such build. Thus the run builds the module at a version.
+Each change of the files of the sample is a new version, and a new approval.
+
+Change the sample as its author does. In `extensions/acme`, run
+`go tool osapi extension generate` and `go test ./...`. The Extension workflow
+runs the same steps.
 
 ### One run at a time
 

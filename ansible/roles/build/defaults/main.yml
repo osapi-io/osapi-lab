@@ -10,3 +10,7 @@ build_force: false
 # The build refuses those by default: a build from an old commit put a NATS on
 # the hub that could not open the store, two times on 26 November 2026.
 build_allow_stale: false
+# build_extension is the directory of an extension module, from the root of this
+# checkout. It builds each OS with osapi xbuild and the module, in place of go
+# build, as `just xbuild` does with extensions/acme. Empty builds with go build.
+build_extension: ""
