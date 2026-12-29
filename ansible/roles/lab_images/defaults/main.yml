@@ -1,7 +1,7 @@
 ---
 # The VMs whose images the run bakes: each that is missing or was baked from a
-# different build or packer directory, or each with lab_images_rebuild. A VM
-# that upgrades in place gets an image only while it does not exist.
+# different packer directory, or each with lab_images_rebuild. A VM that
+# upgrades in place gets an image only while it does not exist.
 lab_images_vms: "{{ lab_replace_vms }}"
 lab_images_rebuild: "{{ lab_mode == 'rebuild' }}"
 # Delete the images that no VM uses (tasks/prune.yml). Only a run on each VM

@@ -6,4 +6,6 @@ nats_cluster_dir: /etc/osapi-lab/nats
 nats_cluster_store: /var/lib/osapi-lab
 nats_cluster_controller_config: /etc/osapi/controller.yaml
 nats_cluster_unit: /etc/systemd/system/osapi-lab-nats@.service
+# The drop-in of osapi-nats that holds it back.
+nats_cluster_hold: /etc/systemd/system/osapi-nats.service.d/osapi-lab-nats.conf
 nats_cluster_binary: /usr/local/bin/nats-server

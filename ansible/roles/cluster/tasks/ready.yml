@@ -1,0 +1,21 @@
+---
+# Waits until the controller reports each agent of the run Ready. osapi cluster
+# apply --wait waits after an apply, but the lab also restarts agents itself: in
+# a restart, a start, and when an agent joins the NATS of the other mode. An
+# agent that stops deletes its registration, so the list has no old process.
+# Runs on the machine running Ansible.
+- name: Wait for each agent of the run to be Ready
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'agent', 'list', '--json'] }}"
+  register: cluster_agents
+  vars:
+    cluster_ready: >-
+      {{ (cluster_agents.stdout | default('{"items": []}', true) | from_json)['items']
+         | selectattr('state', 'equalto', 'Ready') | map(attribute='hostname') | list }}
+  until: >-
+    cluster_agents.rc == 0
+    and (lab_targets | map(attribute='name') | reject('in', cluster_ready) | list | length) == 0
+  retries: 36
+  delay: 5
+  changed_when: false
+  check_mode: false

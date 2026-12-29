@@ -114,8 +114,8 @@ it.
 | Remove the lab from the hub                     | `just teardown`                    | the hub      |
 
 Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
-clone of its new image when your osapi checkout or `packer/` changed, and
-`rebuild` replaces each VM. You then lose all changes inside the VMs.
+clone of its new image when `packer/` changed, and `rebuild` replaces each VM.
+You then lose all changes inside the VMs.
 
 `controller-1`, which runs NATS, the controller and an agent, and `debian-lts`
 are the exceptions. They have `upgrade_in_place: true` in
@@ -137,8 +137,10 @@ also removes each VM that `lab_vms` of `ansible/group_vars/all.yml` does not
 name, such as the old VM after you change a name. `deploy` refuses to run when
 the lab has VMs and no `controller-1`, and names this command.
 
-If the checkout and `packer/` did not change, `deploy` changes nothing. `just`
-with no arguments lists all the recipes, not only these.
+An image has no osapi, so a new build of your checkout bakes no image: `deploy`
+then puts the build on each VM with the apply. If the checkout and `packer/` did
+not change, `deploy` changes nothing. `just` with no arguments lists all the
+recipes, not only these.
 
 ### Drive the lab from an agent
 
@@ -210,7 +212,7 @@ For example:
 
 ```sh
 just deploy ui                  # the new build, and no new image
-just deploy ubuntu-1            # the new build, and a new clone of one VM
+just deploy ubuntu-1            # the new build, and a new clone if packer/ changed
 just rebuild debian-lts         # a new image and a new clone of debian-lts
 just restart nats               # restarts NATS, and waits for each agent
 just stop fedora-1              # stops the VM; launchd does not start it again
@@ -337,30 +339,31 @@ different machine stays. Make sure that no run is active, then break it:
 just ansible-run deploy -e lab_lock_break=true
 ```
 
-A run that deletes the images of a different build keeps each image that a VM on
-the hub was cloned from, and each image that a build recorded in the last hour.
-Thus a deploy back to the build that the VMs ran bakes no image again.
+A run that deletes the images of a different `packer/` keeps each image that a
+VM on the hub was cloned from, and each image that a bake recorded in the last
+hour. Thus a deploy back to the `packer/` that the VMs ran bakes no image again.
 
 ### Read `just list`
 
 ```
-VM           STATE    ADDRESS         RUN BY   AGENT   IMAGE                  OSAPI
-ubuntu-1     running  192.168.64.11   launchd  active  img-ubuntu-1-9f0db41f0 v0.2.1-…-9f0db41f0ab1
+VM           STATE    ADDRESS         RUN BY   AGENT   IMAGE                            OSAPI
+ubuntu-1     running  192.168.64.11   launchd  active  img-ubuntu-1-136d15258d0b664a    v0.2.1-…-9f0db41f0ab1
 
-images on the hub: img-debian-1-9f0db41f0, img-fedora-1-9f0db41f0, img-ubuntu-1-9f0db41f0
-last build here:   feat/behavior-registration@9f0db41f0 (tag 9f0db41f0)
+images on the hub: img-debian-1-136d15258d0b664a, img-fedora-1-136d15258d0b664a, img-ubuntu-1-136d15258d0b664a
+last linux build here:  feat/behavior-registration@9f0db41f0 (tag 9f0db41f0)
 ```
 
 A VM in good condition has `STATE` `running`, `RUN BY` `launchd` and `AGENT`
-`active`. Its `IMAGE` ends in the tag of the last build here. Its `OSAPI`
-version contains that commit. If the values are different, find the row in this
-table:
+`active`. Its `IMAGE` ends in a hash of `packer/`, the same for each VM but
+`controller-1` and `debian-lts`. Its `OSAPI` version contains the commit of the
+last build here. If the values are different, find the row in this table:
 
-| You see                               | It means                                        | Run             |
-| ------------------------------------- | ----------------------------------------------- | --------------- |
-| `IMAGE` tag older than the last build | the VMs run an earlier build (not `debian-lts`) | `just deploy`   |
-| `RUN BY manual`, or `STATE absent`    | launchd does not run the VM, or the VM is gone  | `just deploy`   |
-| `AGENT` is not `active`               | the agent stopped; read its log on the VM       | `just ssh <vm>` |
+| You see                                  | It means                                       | Run             |
+| ---------------------------------------- | ---------------------------------------------- | --------------- |
+| `OSAPI` without the commit of the build  | the VMs run an earlier build                   | `just bump`     |
+| `just bump` refuses, and names `packer/` | `packer/` changed since the image was baked    | `just deploy`   |
+| `RUN BY manual`, or `STATE absent`       | launchd does not run the VM, or the VM is gone | `just deploy`   |
+| `AGENT` is not `active`                  | the agent stopped; read its log on the VM      | `just ssh <vm>` |
 
 ## Make a change
 
@@ -373,11 +376,12 @@ tells how the parts work together. This section tells how to change them.
 one image for each VM with the provisioners of Packer: `file` copies each file
 in, and `shell` runs short `inline` steps. A difference between distributions is
 a map in `locals`, not a `case` in a script. Then Ansible clones the VMs. The
-image has no config of osapi and no token. The `cluster` role installs osapi on
-a running VM with `osapi cluster apply`. The image has the package of Tailscale,
-and no key and no identity: the `tailnet` role joins each VM. The drop-ins of
-`controller-1` are not in the image. A VM that upgrades in place never gets a
-new image.
+image has no osapi and no token. The `cluster` role installs osapi on a running
+VM with `osapi cluster apply`, which copies the build and writes the units, the
+configs and their drop-ins. The image has the package of Tailscale, and no key
+and no identity: the `tailnet` role joins each VM. The image has the drop-in
+that starts the agent and the controller after the tailnet. A VM that upgrades
+in place never gets a new image.
 
 **Pull a base image if you can.** The images of Ubuntu, Debian and Fedora start
 from the Tart images of Cirrus Labs. Cirrus Labs publishes no openSUSE image.
@@ -393,8 +397,8 @@ you use again. The general roles are `packer`, `tart_vm`, `tart_base`,
 `launchd`, `firewall` and `firewall_sudoers`. They know nothing about osapi.
 They get their inputs as variables. Each role declares these variables with
 defaults in its `defaults/main.yml`. The osapi roles (`build`, `cluster`,
-`controller_vm`, `lab_vm`, `tailnet`, `client`) use the general roles. Make a
-new role a general role, unless it must know about osapi.
+`lab_vm`, `tailnet`, `client`) use the general roles. Make a new role a general
+role, unless it must know about osapi.
 
 **Make each role safe to run two times.** A task reports `changed` only when it
 changed something. Thus the second run of a playbook reports `changed=0`.

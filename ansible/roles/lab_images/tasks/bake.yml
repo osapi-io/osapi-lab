@@ -4,8 +4,8 @@
 # baked and recorded, and each image after it as it was.
 
 - name: Delete the image of {{ lab_images_vm.name }}
-  ansible.builtin.command: tart delete img-{{ lab_images_vm.name }}-{{ lab_build_tag }}
-  when: ('img-' ~ lab_images_vm.name ~ '-' ~ lab_build_tag) in lab_images_present.stdout_lines
+  ansible.builtin.command: tart delete img-{{ lab_images_vm.name }}-{{ lab_image_tag }}
+  when: ('img-' ~ lab_images_vm.name ~ '-' ~ lab_image_tag) in lab_images_present.stdout_lines
   changed_when: true
 
 - name: Build the image of {{ lab_images_vm.name }}
@@ -18,9 +18,7 @@
       vm: "{{ lab_images_vm.name }}"
       distro: "{{ lab_images_vm.image }}"
       base_image: "{{ lab_images_bases[lab_images_vm.image] | default('') }}"
-      image_tag: "{{ lab_build_tag }}"
-      revision: "{{ lab_build_revision }}"
-      osapi_binary: "{{ lab_hub_state_abs }}/bin/osapi-linux-arm64"
+      image_tag: "{{ lab_image_tag }}"
       ssh_pubkey: "{{ lookup('ansible.builtin.file', lab_ssh_key ~ '.pub') }}"
 
 # current.yml reads it: a bump copies a build into a VM, so it must not run
@@ -28,11 +26,11 @@
 - name: Record the packer directory of the image, for {{ lab_images_vm.name }}
   ansible.builtin.copy:
     dest: "{{ lab_hub_state_abs }}/images/{{ lab_images_vm.name }}.packer.sum"
-    content: "{{ lab_images_packer_sum.stdout }}\n"
+    content: "{{ lab_image_tag }}\n"
     mode: "0644"
 
 - name: Record the fingerprint of the image, for {{ lab_images_vm.name }}
   ansible.builtin.copy:
-    dest: "{{ lab_hub_state_abs }}/images/img-{{ lab_images_vm.name }}-{{ lab_build_tag }}.fingerprint"
+    dest: "{{ lab_hub_state_abs }}/images/img-{{ lab_images_vm.name }}-{{ lab_image_tag }}.fingerprint"
     content: "{{ lab_images_fingerprint }}"
     mode: "0644"

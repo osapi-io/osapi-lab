@@ -7,9 +7,9 @@ packer {
   }
 }
 
-# One image is the whole of one VM but its config of osapi: the osapi build, its
-# hostname and each package that the lab needs. The cluster role of ansible/ runs
-# osapi cluster apply, which installs osapi and joins the agent.
+# One image is the whole of one VM but osapi: its hostname and each package that
+# the lab needs. The cluster role of ansible/ runs osapi cluster apply, which
+# copies the osapi build over SSH, installs it and joins the agent.
 # The lab_images role runs one build for each VM and passes each variable.
 
 variable "vm" {
@@ -34,17 +34,7 @@ variable "base_image" {
 
 variable "image_tag" {
   type        = string
-  description = "The tag of the osapi build (short commit, -dirty for uncommitted changes)."
-}
-
-variable "revision" {
-  type        = string
-  description = "The full revision of the osapi build, which the image records."
-}
-
-variable "osapi_binary" {
-  type        = string
-  description = "The osapi linux build on the hub, which the image installs."
+  description = "A checksum of this directory, which the image is baked from."
 }
 
 variable "ssh_pubkey" {
@@ -151,25 +141,20 @@ build {
   }
 
   provisioner "file" {
-    source      = var.osapi_binary
-    destination = "/tmp/lab/osapi"
-  }
-
-  provisioner "file" {
     content     = "${var.ssh_pubkey}\n"
     destination = "/tmp/lab/authorized_keys"
   }
 
-  # The agent dials NATS by its name on the tailnet. An agent that starts first
-  # connects through the hub, and that connection stops when Tailscale gets the
-  # route.
+  # The agent and the controller dial NATS by its name on the tailnet. An agent
+  # that starts first connects through the hub, and that connection stops when
+  # Tailscale gets the route.
   provisioner "file" {
     content     = "[Unit]\nWants=tailscale-online.target\nAfter=tailscale-online.target\n"
     destination = "/tmp/lab/tailnet.conf"
   }
 
   provisioner "file" {
-    content     = "image=${local.image}\nrevision=${var.revision}\nbuilt=${timestamp()}\n"
+    content     = "image=${local.image}\nbuilt=${timestamp()}\n"
     destination = "/tmp/lab/image"
   }
 
@@ -196,13 +181,13 @@ build {
         "systemctl enable tailscaled.service",
         "systemctl stop tailscaled.service",
         "rm -rf /var/lib/tailscale",
-        "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d",
+        "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d /etc/systemd/system/osapi-controller.service.d",
         "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-agent.service.d/tailnet.conf",
+        "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-controller.service.d/tailnet.conf",
         "install -d -m 0755 /etc/osapi-lab",
-        "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",
-        # The image has no unit of osapi: osapi cluster apply makes them, as on a
-        # host of an operator.
+        # The image has no osapi: osapi cluster apply installs it, as on a host
+        # of an operator.
         "systemctl daemon-reload",
         "rm -rf /tmp/lab",
         # Every clone of this image must get its own machine ID, which osapi

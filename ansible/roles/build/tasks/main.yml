@@ -25,9 +25,9 @@
     mode: "0755"
 
 # REVISION is for people: branch@commit, and whether the tree was dirty. TAG
-# names the images built from it: the short commit, with -dirty when the tree
-# had uncommitted changes. FINGERPRINT changes with any change to the source:
-# the same dirty tree gives the same one, and any edit a new one.
+# is the short commit, with -dirty when the tree had uncommitted changes.
+# FINGERPRINT changes with any change to the source: the same dirty tree gives
+# the same one, and any edit a new one.
 - name: Describe the checkout
   ansible.builtin.shell:
     executable: /bin/bash
@@ -71,7 +71,7 @@
   check_mode: false
 
 # An xbuild of the extension is a different build of the same checkout, so its
-# records name the module, and its images have a tag of their own.
+# records name the module, and it has a tag of its own.
 - name: Name the build
   ansible.builtin.set_fact:
     build_extension_module: "{{ (build_ext.stdout_lines | default(['', '']))[0] }}"
@@ -240,4 +240,4 @@
   ansible.builtin.debug:
     msg: >-
       {{ ('built ' ~ (build_needed | join(' and '))) if build_needed else 'already built' }}:
-      {{ build_revision }}, images tagged {{ build_tag }}
+      {{ build_revision }}, tagged {{ build_tag }}

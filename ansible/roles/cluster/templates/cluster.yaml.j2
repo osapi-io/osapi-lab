@@ -7,12 +7,21 @@ ssh:
   key: {{ lab_ssh_key }}
 tracing:
   otlp_endpoint: {{ lab_hub_addr }}:{{ lab_tracing_otlp_port }}
+  url: {{ lab_tracing_view_url }}
   tls:
     enabled: true
+# The Tailscale certificate of the VM of NATS and the controller, which the
+# tailnet role gets before the apply.
+tls:
+  api:
+    cert_file: {{ lab_controller_tls }}/tls.crt
+    key_file: {{ lab_controller_tls }}/tls.key
+  nats:
+    cert_file: {{ lab_controller_tls }}/tls.crt
+    key_file: {{ lab_controller_tls }}/tls.key
 binaries:
   linux/arm64: {{ lab_state }}/bin/osapi-linux-arm64
 # The Cluster reconciler writes these in the configs of NATS and the controller.
-# controller_vm put them there before the first start.
 config: {{ lab_cluster_config | to_json }}
 hosts:
 {% for vm in lab_vms %}

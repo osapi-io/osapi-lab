@@ -41,7 +41,7 @@
       ansible.builtin.file:
         path: "{{ item }}"
         state: absent
-      loop: ["{{ nats_cluster_unit }}", "{{ nats_cluster_binary }}", "{{ nats_cluster_dir }}/on"]
+      loop: ["{{ nats_cluster_unit }}", "{{ nats_cluster_binary }}", "{{ nats_cluster_hold }}", "{{ nats_cluster_dir }}/on"]
 
     - name: Run NATS and the controller of osapi
       ansible.builtin.systemd_service:
