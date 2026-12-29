@@ -244,10 +244,11 @@
   become: true
   tags: [vms]
   tasks:
-    - name: Set up the certificate, the units and the first configs
+    - name: Get the certificate of NATS and the API
       when: lab_applies
       ansible.builtin.include_role:
-        name: controller_vm
+        name: tailnet
+        tasks_from: cert
 
 # A stop of the VM stops both, so this play finds no host then.
 - name: Restart, stop or start NATS and the controller

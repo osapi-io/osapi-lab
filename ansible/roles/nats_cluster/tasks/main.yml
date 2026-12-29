@@ -52,25 +52,33 @@
     mode: "0644"
   register: nats_cluster_unit_written
 
-# The drop-in of osapi-nats (the controller_vm role) holds it back while this file
-# exists: the unit of the controller wants osapi-nats, and both listen on 4222.
+# The drop-in holds osapi-nats back while the file exists: the unit of the
+# controller wants osapi-nats, and both listen on 4222.
 - name: Hold the NATS of osapi back
   ansible.builtin.copy:
-    dest: "{{ nats_cluster_dir }}/on"
-    content: ""
+    dest: "{{ item.dest }}"
+    content: "{{ item.content }}"
     mode: "0644"
+  loop:
+    - dest: "{{ nats_cluster_dir }}/on"
+      content: ""
+    - dest: "{{ nats_cluster_hold }}"
+      content: "[Unit]\nConditionPathExists=!{{ nats_cluster_dir }}/on\n"
+  loop_control:
+    label: "{{ item.dest }}"
 
 - name: Stop the NATS of osapi
   ansible.builtin.systemd_service:
     name: osapi-nats
     state: stopped
+    daemon_reload: true
 
 - name: Run each server
   vars:
     nats_cluster_changed: >-
       {{ nats_cluster_copied is changed or nats_cluster_resolver is changed
          or nats_cluster_confs is changed or nats_cluster_unit_written is changed
-         or controller_vm_cert is changed }}
+         or tailnet_cert is changed }}
   ansible.builtin.systemd_service:
     name: osapi-lab-nats@{{ item }}
     state: "{{ 'restarted' if nats_cluster_changed else 'started' }}"

@@ -160,9 +160,9 @@ build {
     destination = "/tmp/lab/authorized_keys"
   }
 
-  # The agent dials NATS by its name on the tailnet. An agent that starts first
-  # connects through the hub, and that connection stops when Tailscale gets the
-  # route.
+  # The agent and the controller dial NATS by its name on the tailnet. An agent
+  # that starts first connects through the hub, and that connection stops when
+  # Tailscale gets the route.
   provisioner "file" {
     content     = "[Unit]\nWants=tailscale-online.target\nAfter=tailscale-online.target\n"
     destination = "/tmp/lab/tailnet.conf"
@@ -196,8 +196,9 @@ build {
         "systemctl enable tailscaled.service",
         "systemctl stop tailscaled.service",
         "rm -rf /var/lib/tailscale",
-        "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d",
+        "install -d -m 0755 /etc/systemd/system/osapi-agent.service.d /etc/systemd/system/osapi-controller.service.d",
         "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-agent.service.d/tailnet.conf",
+        "install -m 0644 /tmp/lab/tailnet.conf /etc/systemd/system/osapi-controller.service.d/tailnet.conf",
         "install -d -m 0755 /etc/osapi-lab",
         "install -m 0755 /tmp/lab/osapi /usr/local/bin/osapi",
         "install -m 0644 /tmp/lab/image /etc/osapi-lab/image",

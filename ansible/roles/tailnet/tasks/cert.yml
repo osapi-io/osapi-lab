@@ -1,0 +1,32 @@
+---
+# The Tailscale certificate of the VM of NATS and the controller, which the
+# cluster file gives to both in tls. It runs before osapi cluster apply,
+# because NATS and the controller serve it from their first start. Runs on the
+# VM, as root, after main.yml.
+
+- name: Create the directory of the certificate
+  ansible.builtin.file:
+    path: "{{ lab_controller_tls }}"
+    state: directory
+    mode: "0700"
+
+# tailscale cert writes the certificate again only in its last 30 days. The sum
+# is the form of the fingerprint that the config of the client pins. The first
+# request of a new VM can fail with a 404 of the CA, and the next one gets it.
+- name: Get the Tailscale certificate
+  ansible.builtin.shell: |
+    set -euo pipefail
+    cd {{ lab_controller_tls | quote }}
+    sum() { openssl x509 -in tls.crt -outform DER 2>/dev/null | sha256sum | cut -c1-64; }
+    before=$(sum || true)
+    tailscale cert --cert-file tls.crt --key-file tls.key --min-validity 720h {{ lab_controller_addr | quote }} >&2
+    after=$(sum)
+    [ "$before" = "$after" ] || echo changed
+    echo "SHA256:$after"
+  args:
+    executable: /bin/bash
+  register: tailnet_cert
+  until: tailnet_cert.rc == 0
+  retries: 5
+  delay: 10
+  changed_when: "'changed' in tailnet_cert.stdout_lines"
