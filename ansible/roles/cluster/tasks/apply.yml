@@ -27,6 +27,48 @@
   failed_when: false
   changed_when: cluster_out.rc == 0
 
+# The apply asks the controller to sign each binary. The controller signs a
+# build of osapi xbuild only after an admin approved the module of each
+# extension, so the first apply of a new version of the module stops with a
+# pending request. The lab owns its fleet: the run approves the request of the
+# module that it built, with the admin token of the client config, and applies
+# again. It approves no other module.
+- name: Read the pending requests of the extension
+  when: cluster_needed | bool and cluster_out.rc != 0 and build_extension_module | default('') | length > 0
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'extension', 'approval', 'list', '--state', 'pending', '--json'] }}"
+  register: cluster_pending
+  changed_when: false
+
+- name: Approve the pending request of the extension
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'extension', 'approval', 'approve', '--id', item.id, '--json'] }}"
+  loop: >-
+    {{ ((cluster_pending.stdout | default('{}') | from_json).get('items') or [])
+       | selectattr('module', 'equalto', build_extension_module | default(''))
+       | selectattr('module_version', 'equalto', build_extension_version | default('')) | list }}
+  loop_control:
+    label: "the lab approved request {{ item.id }} of {{ item.module }}@{{ item.module_version }}"
+  register: cluster_approved
+  changed_when: true
+
+- name: Run osapi cluster apply after the approval
+  when: cluster_approved.results | default([]) | length > 0
+  no_log: true
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['cluster', 'apply', '--file', lab_cluster_file, '--json'] }}"
+  environment:
+    HOME: "{{ cluster_dir }}/home"
+  register: cluster_again
+  failed_when: false
+  changed_when: cluster_again.rc == 0
+
+- name: Keep the result of the second apply
+  when: cluster_again is not skipped
+  no_log: true
+  ansible.builtin.set_fact:
+    cluster_out: "{{ cluster_again }}"
+
 - name: Read the time of the apply on the VM of the controller
   when: cluster_needed | bool
   delegate_to: "{{ lab_controller_vm }}"

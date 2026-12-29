@@ -8,6 +8,10 @@
 # commit, the uncommitted diff and the untracked files are fingerprinted, and
 # each OS keeps the fingerprint of its build in <os>.FINGERPRINT beside the
 # binaries. -e build_force=true builds anyway.
+#
+# -e build_extension=<dir> builds with osapi xbuild and the extension module of
+# that directory, in place of go build. The fingerprint then has the files of
+# the module too.
 
 - name: Resolve the checkout
   ansible.builtin.set_fact:
@@ -47,6 +51,34 @@
   register: build_rev
   changed_when: false
   check_mode: false
+
+# The controller signs a build of xbuild only after an admin approved each
+# module at its version with its go.sum hash, and a module of a directory has
+# no hash. Thus the version of the extension is a hash of its files, and
+# xbuild gets the module from a module proxy in .lab, at that version.
+- name: Describe the extension
+  when: build_extension | length > 0
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      awk '$1 == "module" {print $2; exit}' go.mod
+      sum=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-12)
+      echo "v0.1.0-lab-$sum"
+    chdir: "{{ lab_root }}/{{ build_extension }}"
+  register: build_ext
+  changed_when: false
+  check_mode: false
+
+# An xbuild of the extension is a different build of the same checkout, so its
+# records name the module, and its images have a tag of their own.
+- name: Name the build
+  ansible.builtin.set_fact:
+    build_extension_module: "{{ (build_ext.stdout_lines | default(['', '']))[0] }}"
+    build_extension_version: "{{ (build_ext.stdout_lines | default(['', '']))[1] }}"
+    build_revision: "{{ build_rev.stdout_lines[0] }}{{ (' with ' ~ build_ext.stdout_lines | join('@')) if build_extension else '' }}"
+    build_tag: "{{ build_rev.stdout_lines[1] }}{{ ('-x' ~ build_ext.stdout_lines[1][-12:-4]) if build_extension else '' }}"
+    build_fingerprint: "{{ build_rev.stdout_lines[2] }}{{ ('-' ~ build_ext.stdout_lines[1]) if build_extension else '' }}"
 
 # A detached HEAD or a branch behind origin/main is an old build: on 26
 # November 2026 a NATS from before the AES store could not open the hub's
@@ -107,7 +139,7 @@
       {%- set out = [] -%}
       {%- for r in build_binaries.results -%}
         {%- set built = lookup('ansible.builtin.file', build_bin ~ '/' ~ r.item ~ '.FINGERPRINT', errors='ignore') | default('', true) -%}
-        {%- if (build_force | bool) or not r.stat.exists or built != build_rev.stdout_lines[2] -%}
+        {%- if (build_force | bool) or not r.stat.exists or built != build_fingerprint -%}
           {%- set _ = out.append(r.item) -%}
         {%- endif -%}
       {%- endfor -%}
@@ -126,6 +158,7 @@
 # go build writes beside the target and renames it, so a binary that runs from
 # .lab/bin keeps its own inode.
 - name: Compile osapi
+  when: build_extension | length == 0
   ansible.builtin.shell:
     cmd: |
       mise exec -- go build -o "{{ build_bin }}/osapi-{{ item }}-arm64.new" .
@@ -138,6 +171,34 @@
   loop: "{{ build_needed }}"
   changed_when: true
 
+# The proxy has the one version of the module, from the files of the
+# directory. The osapi of the checkout runs xbuild, which builds from the
+# checkout, its UI too, with the extension at that version.
+- name: Compile osapi with osapi xbuild and the extension
+  when: build_extension | length > 0 and build_needed | length > 0
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -euo pipefail
+      work="{{ lab_state }}/xbuild"
+      at="{{ build_extension_module }}@{{ build_extension_version }}"
+      dir="$work/proxy/{{ build_extension_module }}/@v"
+      rm -rf "$work/stage" && mkdir -p "$work/stage/$at" "$dir"
+      cp -R "{{ lab_root }}/{{ build_extension }}/." "$work/stage/$at/"
+      cp "$work/stage/$at/go.mod" "$dir/{{ build_extension_version }}.mod"
+      echo '{"Version":"{{ build_extension_version }}"}' > "$dir/{{ build_extension_version }}.info"
+      rm -f "$dir/{{ build_extension_version }}.zip"
+      (cd "$work/stage" && zip -qrXD "$dir/{{ build_extension_version }}.zip" "$at")
+      mise exec -- go build -o "$work/osapi" .
+      export GOPROXY="file://$work/proxy,$(mise exec -- go env GOPROXY)" GONOSUMDB="{{ build_extension_module }}"
+      for os in {{ build_needed | join(' ') }}; do
+        GOOS=$os GOARCH=arm64 mise exec -- "$work/osapi" xbuild --with "$at" \
+          --with "github.com/osapi-io/osapi={{ build_dir }}" -o "{{ build_bin }}/osapi-$os-arm64.new" > /dev/null
+        mv -f "{{ build_bin }}/osapi-$os-arm64.new" "{{ build_bin }}/osapi-$os-arm64"
+      done
+    chdir: "{{ build_dir }}"
+  changed_when: true
+
 - name: Record what was built for each OS
   ansible.builtin.copy:
     dest: "{{ build_bin }}/{{ item.0 }}.{{ item.1.file }}"
@@ -148,9 +209,9 @@
     label: "{{ item.0 }}.{{ item.1.file }}"
   vars:
     build_records:
-      - { file: REVISION, value: "{{ build_rev.stdout_lines[0] }}" }
-      - { file: TAG, value: "{{ build_rev.stdout_lines[1] }}" }
-      - { file: FINGERPRINT, value: "{{ build_rev.stdout_lines[2] }}" }
+      - { file: REVISION, value: "{{ build_revision }}" }
+      - { file: TAG, value: "{{ build_tag }}" }
+      - { file: FINGERPRINT, value: "{{ build_fingerprint }}" }
 
 # join-test seeds a VM with the linux build and this script, so the two come
 # from one checkout. A checkout with no install.sh leaves none.
@@ -179,4 +240,4 @@
   ansible.builtin.debug:
     msg: >-
       {{ ('built ' ~ (build_needed | join(' and '))) if build_needed else 'already built' }}:
-      {{ build_rev.stdout_lines[0] }}, images tagged {{ build_rev.stdout_lines[1] }}
+      {{ build_revision }}, images tagged {{ build_tag }}
