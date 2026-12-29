@@ -1,6 +1,6 @@
-// Package pidmax is the behavior acme.pidmax: the highest process ID of a
-// host, from /proc/sys/kernel/pid_max.
-package pidmax
+// Package grub is the behavior acme.grub: the defaults of GRUB on a host,
+// from /etc/default/grub.
+package grub
 
 import (
 	"context"
@@ -14,12 +14,15 @@ import (
 )
 
 // path is the file that the behavior reads. ReadsFiles declares it, so the
-// SELinux and the AppArmor policy of the agent let the agent read it.
-const path = "/proc/sys/kernel/pid_max"
+// SELinux and the AppArmor policy of the agent let the agent read it. The
+// policy of a build with no extension has neither the path nor its SELinux
+// type, bootloader_etc_t. Thus a build that does not declare the read fails
+// the denials step of just xbuild.
+const path = "/etc/default/grub"
 
-// Behavior is the definition of acme.pidmax.
+// Behavior is the definition of acme.grub.
 var Behavior = behavior.Register(behavior.Define(
-	"acme.pidmax", "The highest process ID of the host",
+	"acme.grub", "The defaults of GRUB on the host",
 	behavior.Node,
 	behavior.API,
 	behavior.CLI,
@@ -27,27 +30,27 @@ var Behavior = behavior.Register(behavior.Define(
 	behavior.Platform(behavior.PlatformLinux, newLinux),
 	behavior.ReadsFiles(path),
 	behavior.Read("get", Get).
-		Describe("Get the highest process ID of the host").
-		Example("A host with a pid_max", GetInput{}, Entry{Text: "4194304\n"},
-			behavior.Exists(path, "4194304\n"),
+		Describe("Get the defaults of GRUB on the host").
+		Example("A host with defaults of GRUB", GetInput{}, Entry{Text: "GRUB_TIMEOUT=5\n"},
+			behavior.Exists(path, "GRUB_TIMEOUT=5\n"),
 		).
-		Example("A host with no pid_max", GetInput{}, Entry{}),
+		Example("A host with no defaults of GRUB", GetInput{}, Entry{}),
 ))
 
 // GetInput is the input of get.
 type GetInput struct{}
 
-// Entry is the highest process ID of the host.
+// Entry is the defaults of GRUB on the host.
 type Entry struct {
 	Text string `json:"text" doc:"The text of the file, or empty when the host has none"`
 }
 
-// Provider reads the highest process ID of the host.
+// Provider reads the defaults of GRUB on the host.
 type Provider interface {
 	Read(ctx context.Context) (string, error)
 }
 
-// Get reads the highest process ID of the host.
+// Get reads the defaults of GRUB on the host.
 func Get(
 	ctx context.Context,
 	p Provider,

@@ -6,7 +6,7 @@ package extension
 
 import (
 	_ "example.com/acme/osapi-sample/greet/gen"
-	_ "example.com/acme/osapi-sample/pidmax/gen"
-	_ "example.com/acme/osapi-sample/swaps"
+	_ "example.com/acme/osapi-sample/grub/gen"
+	_ "example.com/acme/osapi-sample/hostname"
 	_ "example.com/acme/osapi-sample/tick"
 )

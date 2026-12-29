@@ -313,7 +313,7 @@ xbuild *args:
     failed=()
     # The suite does not call the parts of the sample, so the run calls each
     # one: the denials tool then reads the reads of the behavior too.
-    for call in "client extension list" "client node acme.pidmax get --target _all" \
+    for call in "client extension list" "client node acme.grub get --target _all" \
         "client acme.greet list" "client reconciler get --name acme.tick"; do
         echo "== osapi $call"
         read -ra args <<< "$call"

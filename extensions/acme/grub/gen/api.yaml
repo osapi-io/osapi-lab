@@ -11,9 +11,9 @@ components:
         minLength: 1
         type: string
       x-oapi-codegen-extra-tags:
-        validate: required,min=1,valid_target,has_extension=acme.pidmax
+        validate: required,min=1,valid_target,has_extension=acme.grub
   schemas:
-    AcmePidmaxEntry:
+    AcmeGrubEntry:
       properties:
         error:
           description: Error message if the agent failed.
@@ -30,7 +30,7 @@ components:
         - hostname
         - status
       type: object
-    AcmePidmaxGetResponse:
+    AcmeGrubGetResponse:
       properties:
         job_id:
           description: The job ID used to process this request.
@@ -41,7 +41,7 @@ components:
             validate: uuid
         results:
           items:
-            $ref: '#/components/schemas/AcmePidmaxEntry'
+            $ref: '#/components/schemas/AcmeGrubEntry'
           type: array
       required:
         - results
@@ -88,14 +88,14 @@ components:
       scheme: bearer
       type: http
 info:
-  description: The highest process ID of the host.
-  title: Acme.pidmax API
+  description: The defaults of GRUB on the host.
+  title: Acme.grub API
   version: 1.0.0
 openapi: 3.0.0
 paths:
-  /api/node/{hostname}/acme.pidmax:
+  /api/node/{hostname}/acme.grub:
     get:
-      operationId: GetNodeAcmePidmax
+      operationId: GetNodeAcmeGrub
       parameters:
         - $ref: '#/components/parameters/Hostname'
         - description: 'Do not wait for the host: answer 202 at once, with the job ID. osapi client job get reads the result. The target is one host.'
@@ -111,13 +111,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AcmePidmaxGetResponse'
+                $ref: '#/components/schemas/AcmeGrubGetResponse'
           description: Each target host's result.
         "202":
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AcmePidmaxGetResponse'
+                $ref: '#/components/schemas/AcmeGrubGetResponse'
           description: The job is sent, with no_wait. Location names the job.
           headers:
             Location:
@@ -162,19 +162,19 @@ paths:
           description: An error on the controller.
       security:
         - BearerAuth:
-            - acme.pidmax:read
-      summary: Get the highest process ID of the host
+            - acme.grub:read
+      summary: Get the defaults of GRUB on the host
       tags:
-        - acme.pidmax_operations
+        - acme.grub_operations
       x-osapi-area: config
       x-osapi-examples:
-        - doc: A host with a pid_max
+        - doc: A host with defaults of GRUB
           input:
             hostname: web-01
       x-osapi-method: get
 tags:
-  - description: The highest process ID of the host
-    name: acme.pidmax_operations
-    x-displayName: Acme.pidmax
+  - description: The defaults of GRUB on the host
+    name: acme.grub_operations
+    x-displayName: Acme.grub
     x-osapi-area: config
-    x-osapi-group: acme.pidmax
+    x-osapi-group: acme.grub

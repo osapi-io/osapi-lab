@@ -1,22 +1,21 @@
-package swaps_test
+package hostname_test
 
 import (
 	"context"
-	"slices"
 	"testing"
-
-	"example.com/acme/osapi-sample/swaps"
 
 	"github.com/osapi-io/gohai/pkg/gohai"
 	"github.com/osapi-io/gohai/pkg/gohai/extensiontest"
 	"github.com/osapi-io/gohai/pkg/gohai/source"
 	"github.com/osapi-io/gohai/pkg/gohai/sourcetest"
+
+	"example.com/acme/osapi-sample/hostname"
 )
 
 // TestRules checks the extension against the rules that gohai extension
 // validate applies, with the fix of each.
 func TestRules(t *testing.T) {
-	extensiontest.Check(t, swaps.Swaps)
+	extensiontest.Check(t, hostname.Hostname)
 }
 
 // TestCollect runs the extension through gohai on a fake host, as a caller
@@ -25,12 +24,12 @@ func TestCollect(t *testing.T) {
 	tests := []struct {
 		name  string
 		files map[string]string
-		want  []string
+		want  *hostname.Info
 	}{
 		{
-			name:  "the lines of the file are the fact",
-			files: map[string]string{"/proc/swaps": "Filename Type Size Used Priority\n\n/swap.img file 1048572 0 -2\n"},
-			want:  []string{"Filename Type Size Used Priority", "/swap.img file 1048572 0 -2"},
+			name:  "the first line of the file, with no white space, is the fact",
+			files: map[string]string{"/etc/hostname": " web-1 \n# a comment\n"},
+			want:  &hostname.Info{Name: "web-1"},
 		},
 		{
 			name:  "a host with no file has no fact",
@@ -41,7 +40,7 @@ func TestCollect(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			g, err := gohai.New(
-				gohai.WithCollectors(swaps.Swaps.Name()),
+				gohai.WithCollectors(hostname.Hostname.Name()),
 				gohai.WithSources(source.Sources{FS: sourcetest.FS(t, tt.files)}),
 			)
 			if err != nil {
@@ -51,15 +50,15 @@ func TestCollect(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			info, err := swaps.Swaps.From(facts)
+			info, err := hostname.Hostname.From(facts)
 			if err != nil {
 				t.Fatal(err)
 			}
 			switch {
 			case tt.want == nil && info != nil:
 				t.Fatalf("want no fact, got %+v", info)
-			case tt.want != nil && (info == nil || !slices.Equal(tt.want, info.Lines)):
-				t.Fatalf("want the lines %q, got %+v", tt.want, info)
+			case tt.want != nil && (info == nil || *info != *tt.want):
+				t.Fatalf("want %+v, got %+v", tt.want, info)
 			}
 		})
 	}

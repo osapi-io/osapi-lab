@@ -277,8 +277,8 @@ has the steps of the run, and tells why each step is necessary.
 
 `just deploy` and `just bump` build osapi with `go build`, so no extension runs
 in them. `just xbuild` builds osapi with `osapi xbuild` and the sample extension
-`extensions/acme`, which has a part of each kind: the behavior `acme.pidmax`,
-the gohai collector `acme.swaps`, the endpoint group `acme.greet` and the
+`extensions/acme`, which has a part of each kind: the behavior `acme.grub`, the
+gohai collector `acme.hostname`, the endpoint group `acme.greet` and the
 reconciler `acme.tick`. Start `just mcp` first, then run it in a session:
 
 ```bash
@@ -300,6 +300,12 @@ just bump                                       # back to the go build
 4. It reads the denials of each VM since its start with the `denials` tool of
    the MCP server. A denial of `osapi_agent_t` or of the profile `osapi-agent`
    fails the run, and so does a VM that the tool cannot read.
+
+The behavior reads `/etc/default/grub`, and the collector reads `/etc/hostname`.
+The policy of a go build does not let the agent read them: the AppArmor profile
+does not have their paths, and the SELinux module does not have their types,
+`bootloader_etc_t` and `hostname_etc_t`. Thus step 4 fails on a build whose
+policy has no rule for a read of the extension.
 
 A module of a directory, `--with <module>=<dir>`, has no `go.sum` hash, and the
 controller signs no such build. Thus the run builds the module at a version.

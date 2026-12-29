@@ -8,15 +8,15 @@ import (
 	"github.com/osapi-io/osapi/pkg/sdk/extension/runtime/server"
 )
 
-// Routes are the acme.pidmax group's endpoints, as its definition declares them.
+// Routes are the acme.grub group's endpoints, as its definition declares them.
 func Routes(
 	s *server.Server,
 ) []server.Route {
 	return []server.Route{
 		{
 			Method:     http.MethodGet,
-			Path:       "/api/node/:hostname/acme.pidmax",
-			Permission: "acme.pidmax:read",
+			Path:       "/api/node/:hostname/acme.grub",
+			Permission: "acme.grub:read",
 			Handler:    server.Serve(s, Group, "get", HandleGet, decodeGet),
 		},
 	}

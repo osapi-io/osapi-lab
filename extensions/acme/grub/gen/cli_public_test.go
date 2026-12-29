@@ -5,7 +5,7 @@ package gen_test
 import (
 	"testing"
 
-	_ "example.com/acme/osapi-sample/pidmax/gen"
+	_ "example.com/acme/osapi-sample/grub/gen"
 	suite "github.com/stretchr/testify/suite"
 
 	commandtest "github.com/osapi-io/osapi/pkg/sdk/extension/runtime/commandtest"
@@ -24,20 +24,20 @@ func (s *CLIPublicTestSuite) TestCommands() {
 		want commandtest.Request
 	}{
 		{
-			name: "when the example \"A host with a pid_max\" is run",
-			args: []string{"node", "acme.pidmax", "get", "--target", "server1"},
+			name: "when the example \"A host with defaults of GRUB\" is run",
+			args: []string{"node", "acme.grub", "get", "--target", "server1"},
 			want: commandtest.Request{
 				Method: "GET",
-				Path:   "/api/node/server1/acme.pidmax",
+				Path:   "/api/node/server1/acme.grub",
 				Body:   "",
 			},
 		},
 		{
-			name: "when the example \"A host with no pid_max\" is run",
-			args: []string{"node", "acme.pidmax", "get", "--target", "server1"},
+			name: "when the example \"A host with no defaults of GRUB\" is run",
+			args: []string{"node", "acme.grub", "get", "--target", "server1"},
 			want: commandtest.Request{
 				Method: "GET",
-				Path:   "/api/node/server1/acme.pidmax",
+				Path:   "/api/node/server1/acme.grub",
 				Body:   "",
 			},
 		},

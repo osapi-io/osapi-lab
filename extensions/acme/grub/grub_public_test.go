@@ -1,22 +1,22 @@
-package pidmax_test
+package grub_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/suite"
 
-	"example.com/acme/osapi-sample/pidmax"
-
 	"github.com/osapi-io/osapi/pkg/sdk/extension/extensiontest"
+
+	"example.com/acme/osapi-sample/grub"
 )
 
-type PidmaxPublicTestSuite struct {
+type GrubPublicTestSuite struct {
 	suite.Suite
 }
 
 // TestBehavior checks the definition, and runs every example and refusal on
 // a fake host with each platform's provider, through the methods.
-func (s *PidmaxPublicTestSuite) TestBehavior() {
+func (s *GrubPublicTestSuite) TestBehavior() {
 	tests := []struct {
 		name         string
 		validateFunc func()
@@ -24,7 +24,7 @@ func (s *PidmaxPublicTestSuite) TestBehavior() {
 		{
 			name: "the behavior is registered and valid, and each example holds on each platform",
 			validateFunc: func() {
-				extensiontest.Check(s.T(), pidmax.Behavior)
+				extensiontest.Check(s.T(), grub.Behavior)
 			},
 		},
 	}
@@ -34,6 +34,6 @@ func (s *PidmaxPublicTestSuite) TestBehavior() {
 	}
 }
 
-func TestPidmaxPublicTestSuite(t *testing.T) {
-	suite.Run(t, new(PidmaxPublicTestSuite))
+func TestGrubPublicTestSuite(t *testing.T) {
+	suite.Run(t, new(GrubPublicTestSuite))
 }
