@@ -6,7 +6,7 @@
 # The hostname of the VM and of its agent. The VM is lab-<name> in Tart and
 # osapi-lab-<name> on the tailnet.
 join_test_name: join-test
-# The VM of lab_vms whose image of the last build the VM is cloned from.
+# The VM of lab_vms whose image the VM is cloned from.
 join_test_image: ubuntu-1
 # The labels of the join token. The agent must get them.
 join_test_labels:

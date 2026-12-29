@@ -13,7 +13,7 @@
 - name: Name the VM, its image and the directory of the seed
   ansible.builtin.set_fact:
     join_test_vm: lab-{{ join_test_name }}
-    join_test_source: img-{{ join_test_image }}-{{ lab_build_tag }}
+    join_test_source: img-{{ join_test_image }}-{{ lab_image_tag }}
     join_test_dir: "{{ lab_hub_state_abs }}/join-test"
 
 - name: List the images on the hub
@@ -22,10 +22,9 @@
   changed_when: false
   check_mode: false
 
-- name: Refuse a run with no image of the last build, or no controller
+- name: Refuse a run with no image, or no controller
   ansible.builtin.assert:
     that:
-      - lab_build_tag | length > 0
       - join_test_source in join_test_images.stdout_lines
       - lab_controller_vm in groups['vms'] | default([])
     fail_msg: >-

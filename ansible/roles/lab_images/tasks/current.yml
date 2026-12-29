@@ -6,9 +6,6 @@
 # checked: it is cloned from its image one time, and only `just rebuild`
 # bakes it again.
 
-- name: Fingerprint the packer directory
-  ansible.builtin.include_tasks: fingerprint.yml
-
 - name: Read the packer directory that each VM's image is baked from
   ansible.builtin.command: cat {{ (lab_hub_state_abs ~ '/images/' ~ item.name ~ '.packer.sum') | quote }}
   loop: "{{ lab_update_vms | rejectattr('name', 'in', lab_in_place) | list }}"
@@ -23,7 +20,7 @@
   vars:
     lab_images_behind: >-
       {{ lab_images_baked_sum.results
-         | rejectattr('stdout', 'equalto', lab_images_packer_sum.stdout)
+         | rejectattr('stdout', 'equalto', lab_image_tag)
          | map(attribute='item.name') | list }}
   ansible.builtin.assert:
     that: lab_images_behind | length == 0

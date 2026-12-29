@@ -1,16 +1,8 @@
 ---
-# Bakes one image for each VM of lab_images_vms that needs one: the whole VM,
-# with its osapi build, hostname and packages. packer/lab.pkr.hcl bakes it with
+# Bakes one image for each VM of lab_images_vms that needs one: the whole VM
+# but osapi, with its hostname and packages. packer/lab.pkr.hcl bakes it with
 # Packer's own provisioners; this role runs one build for each VM. The image has
-# no config of osapi: the cluster role installs the agent. Runs on the hub.
-
-- name: Check there is a build to bake
-  ansible.builtin.assert:
-    that: lab_build_tag | length > 0
-    fail_msg: No linux build in .lab/bin. Run `just build`.
-    quiet: true
-- name: Fingerprint the packer directory
-  ansible.builtin.include_tasks: fingerprint.yml
+# no osapi: the cluster role installs it. Runs on the hub.
 
 # A distribution with no Tart image to pull has a directory under
 # packer/bases. Its local image is named for what the directory holds, so
@@ -35,15 +27,14 @@
     lab_images_bases: "{{ dict(lab_images_bases_sum.stdout_lines | map('split', ' ') | list) }}"
 - name: Name what each image is baked from
   ansible.builtin.set_fact:
-    lab_images_fingerprint: >-
-      {{ lab_build_fingerprint }}-{{ lab_images_packer_sum.stdout }}
+    lab_images_fingerprint: "{{ lab_image_tag }}"
 - name: List the images on the hub
   ansible.builtin.command: tart list --quiet --source local
   register: lab_images_present
   changed_when: false
   check_mode: false
 - name: Read the fingerprint each image was baked from
-  ansible.builtin.command: cat {{ (lab_hub_state_abs ~ '/images/img-' ~ item.name ~ '-' ~ lab_build_tag ~ '.fingerprint') | quote }}
+  ansible.builtin.command: cat {{ (lab_hub_state_abs ~ '/images/img-' ~ item.name ~ '-' ~ lab_image_tag ~ '.fingerprint') | quote }}
   loop: "{{ lab_images_vms }}"
   loop_control:
     label: "{{ item.name }}"
@@ -66,25 +57,18 @@
     lab_images_missing: >-
       {{ lab_images_vms | rejectattr('name', 'in', lab_images_present.stdout_lines
                                             | map('regex_replace', '^img-', '')
-                                            | map('regex_replace', '-' ~ lab_build_tag ~ '$', '') | list) | list }}
+                                            | map('regex_replace', '-' ~ lab_image_tag ~ '$', '') | list) | list }}
   ansible.builtin.set_fact:
     lab_images_wanted: >-
       {{ lab_images_vms if (lab_images_rebuild | bool)
          else (lab_images_stale + lab_images_missing)
               | unique | reject('in', lab_images_kept) | list }}
 
-- name: Create the directories of the image records and the builds
+- name: Create the directory of the image records
   ansible.builtin.file:
-    path: "{{ lab_hub_state_abs }}/{{ item }}"
+    path: "{{ lab_hub_state_abs }}/images"
     state: directory
     mode: "0700"
-  loop: [images, bin]
-- name: Copy the linux build to the hub
-  when: lab_images_wanted | length > 0
-  ansible.builtin.copy:
-    src: "{{ lab_state }}/bin/osapi-linux-arm64"
-    dest: "{{ lab_hub_state_abs }}/bin/osapi-linux-arm64"
-    mode: "0755"
 - name: Make the local base of each distribution that has one
   ansible.builtin.include_role:
     name: tart_base
@@ -114,7 +98,7 @@
          | map(attribute='item') | list }}
   ansible.builtin.copy:
     dest: "{{ lab_hub_state_abs }}/images/{{ item.name }}.packer.sum"
-    content: "{{ lab_images_packer_sum.stdout }}\n"
+    content: "{{ lab_image_tag }}\n"
     mode: "0644"
   loop: "{{ lab_images_current | reject('in', lab_images_wanted) | list }}"
   loop_control:

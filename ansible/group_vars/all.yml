@@ -1,6 +1,7 @@
 ---
 # The lab's VMs. The name is the VM's hostname and its agent's hostname; the
-# image is the Packer build it is cloned from (img-<name>-<tag> on the hub).
+# image is the Packer build it is cloned from (img-<name>-<lab_image_tag> on the
+# hub).
 #
 # A VM with upgrade_in_place: true is cloned one time and then kept: deploy
 # bakes no new image for it and does not clone it again. A deploy or a bump
@@ -168,20 +169,21 @@ lab_hub_state_abs: "{{ lab_hub_state | regex_replace('^~', ansible_facts.env.HOM
 lab_cli: ["{{ lab_state }}/bin/osapi", -f, "{{ lab_client_config }}"]
 
 # The last build's tag (short commit, -dirty for uncommitted changes) and its
-# description, from .lab/bin. Images are named img-<image>-<tag>; the img-
-# prefix keeps them apart from the VMs, lab-<name>.
-# Empty when nothing has been built here yet.
+# description, from .lab/bin. Empty when nothing has been built here yet.
 #
-# These describe the linux build, which the images and the VMs run. The build
-# role builds each OS only when a run needs it, so the darwin build has a record
-# of its own, lab_hub_build_revision.
+# These describe the linux build, which the VMs run. The build role builds each
+# OS only when a run needs it, so the darwin build has a record of its own,
+# lab_hub_build_revision.
 lab_build_tag: "{{ lookup('ansible.builtin.file', lab_state ~ '/bin/linux.TAG', errors='ignore') | default('', true) }}"
 lab_build_revision: "{{ lookup('ansible.builtin.file', lab_state ~ '/bin/linux.REVISION', errors='ignore') | default('', true) }}"
 lab_hub_build_revision: "{{ lookup('ansible.builtin.file', lab_state ~ '/bin/darwin.REVISION', errors='ignore') | default('', true) }}"
-# Changes with any change to the source, dirty trees included. An image and a
-# VM record the fingerprint they were made from, so a run rebuilds or reclones
-# only what is out of date.
-lab_build_fingerprint: "{{ lookup('ansible.builtin.file', lab_state ~ '/bin/linux.FINGERPRINT', errors='ignore') | default('', true) }}"
+
+# The tag of the images: a checksum of packer/, which each image is baked from.
+# An image has no osapi, so a new build bakes no image. Images are named
+# img-<vm>-<tag>; the img- prefix keeps them apart from the VMs, lab-<name>.
+lab_image_tag: >-
+  {{ lookup('ansible.builtin.pipe', 'cd ' ~ (lab_root ~ '/packer') | quote
+     ~ " && find . -type f ! -path './.packer*' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | cut -c1-16") }}
 
 # PATH for commands on the hub. A non-interactive SSH session on a Mac has no
 # Homebrew or mise on PATH. Until facts are gathered (the gathering itself runs
