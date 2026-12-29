@@ -184,18 +184,6 @@
   roles:
     - vm_inventory
 
-- name: Read the agents before a restart
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  tags: [vms]
-  tasks:
-    - name: List the agents
-      when: lab_applies or lab_mode == 'restart'
-      ansible.builtin.include_role:
-        name: fleet_ready
-        tasks_from: snapshot
-
 # The base images ship the VM's user with the password "admin". The lab logs
 # in with its key and runs sudo with no password, so each run turns the
 # password off on each running VM, a new clone too: "*" matches no password,
@@ -283,7 +271,7 @@
       when: lab_applies
 
 # osapi cluster apply knows only the NATS of osapi, so the lab goes back to it
-# before an apply, and whenever the run does not name the cluster.
+# before each apply.
 - name: Go back to the NATS of osapi
   hosts: vm_controller
   gather_facts: false
@@ -291,7 +279,7 @@
   tags: [vms]
   tasks:
     - name: Remove the NATS cluster
-      when: lab_applies and (lab_nats == 'single' or hostvars['localhost'].cluster_needed | bool)
+      when: lab_applies
       ansible.builtin.include_role:
         name: nats_cluster
         tasks_from: remove
@@ -320,7 +308,7 @@
   become: true
   tags: [vms]
   tasks:
-    # An apply starts them, but a run with nothing to apply does not.
+    # An apply that changes nothing does not start them.
     - name: Start NATS and the controller after a stop
       when: lab_applies and lab_nats == 'single'
       ansible.builtin.systemd_service:
@@ -366,16 +354,19 @@
   roles:
     - client
 
-# After NATS or the controller restarts, each agent connects again: the run
-# waits for each to be Ready, as it does after a change to the VMs.
+# After NATS, the controller or an agent restarts, the run waits for each agent
+# to be Ready.
 - name: Wait for the agents
   hosts: localhost
   connection: local
   gather_facts: false
   tags: [vms, nats, controller]
-  roles:
-    - role: fleet_ready
+  tasks:
+    - name: Wait for each agent of the run
       when: lab_mode != 'stop'
+      ansible.builtin.include_role:
+        name: cluster
+        tasks_from: ready
 
 - name: Check the VMs
   hosts: vms

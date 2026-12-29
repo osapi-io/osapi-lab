@@ -10,9 +10,9 @@
     state: directory
     mode: "0700"
 
-# tailscale cert writes the certificate again only in its last 30 days. The sum
-# is the form of the fingerprint that the config of the client pins. The first
-# request of a new VM can fail with a 404 of the CA, and the next one gets it.
+# tailscale cert writes the certificate again only in its last 30 days. The
+# first request of a new VM can fail with a 404 of the CA, and the next one gets
+# it.
 - name: Get the Tailscale certificate
   ansible.builtin.shell: |
     set -euo pipefail
@@ -22,7 +22,6 @@
     tailscale cert --cert-file tls.crt --key-file tls.key --min-validity 720h {{ lab_controller_addr | quote }} >&2
     after=$(sum)
     [ "$before" = "$after" ] || echo changed
-    echo "SHA256:$after"
   args:
     executable: /bin/bash
   register: tailnet_cert
