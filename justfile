@@ -313,12 +313,25 @@ xbuild *args:
     failed=()
     # The suite does not call the parts of the sample, so the run calls each
     # one: the denials tool then reads the reads of the behavior too.
-    for call in "client extension list" "client node acme.grub get --target _all" \
-        "client acme.greet list" "client reconciler get --name acme.tick"; do
+    for call in "client extension list" "client acme.greet list"; do
         echo "== osapi $call"
         read -ra args <<< "$call"
         "${osapi[@]}" "${args[@]}" || failed+=("$call")
     done
+    # The CLI exits 0 when a host fails, because it prints the row of the host.
+    # Thus the run reads the answer of the behavior and of the reconciler with
+    # --json, and fails the call on a host or a status that is not ok.
+    echo "== osapi client node acme.grub get --target _all --json"
+    out=$("${osapi[@]}" client node acme.grub get --target _all --json)
+    jaq -r '(.results[]? | "  \(.hostname)  \(.status)  \(.error // "")"),
+        (.error // empty | "  error: \(.)")' <<< "$out" 2>/dev/null
+    jaq -e '(.results | length > 0) and all(.results[]; .status == "ok")' <<< "$out" > /dev/null 2>&1 ||
+        failed+=(acme.grub)
+    echo "== osapi client reconciler get --name acme.tick --json"
+    out=$("${osapi[@]}" client reconciler get --name acme.tick --json)
+    jaq -r 'if .error then "  error: \(.error)"
+        else "  \(.name)  \(.status)  \(.last_error // "")" end' <<< "$out" 2>/dev/null
+    jaq -e '.status == "healthy"' <<< "$out" > /dev/null 2>&1 || failed+=(acme.tick)
     just int ${vms[@]+"${vms[@]}"} || failed+=(int)
     # The tool of osapi-mcp reads ausearch and journalctl -k on each VM. A
     # denial of the domain or the profile of osapi fails the run, as in osapi's
