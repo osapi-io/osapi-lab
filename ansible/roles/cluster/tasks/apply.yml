@@ -62,7 +62,8 @@
 # The command writes the config of the client beside the cluster file. Its output
 # has the admin token, so no task prints it. The standard error has none, and
 # says which VM failed and why. osapi reads only ~/.ssh/known_hosts, so it gets a
-# home of its own.
+# home of its own. With --json it prints one JSON object for each event, then its
+# result on the last line, which the task reads.
 - name: Run osapi cluster apply
   no_log: true
   ansible.builtin.command:
@@ -73,7 +74,7 @@
   failed_when: false
   changed_when: >-
     cluster_out.rc == 0
-    and (cluster_out.stdout | from_json).hosts | rejectattr('state', 'equalto', 'unchanged') | list | length > 0
+    and (cluster_out.stdout_lines | last | from_json).hosts | rejectattr('state', 'equalto', 'unchanged') | list | length > 0
 
 - name: Read the pending requests of the extension
   when: cluster_out.rc != 0 and build_extension_module | default('') | length > 0
@@ -105,7 +106,7 @@
   failed_when: false
   changed_when: >-
     cluster_again.rc == 0
-    and (cluster_again.stdout | from_json).hosts | rejectattr('state', 'equalto', 'unchanged') | list | length > 0
+    and (cluster_again.stdout_lines | last | from_json).hosts | rejectattr('state', 'equalto', 'unchanged') | list | length > 0
 
 - name: Keep the result of the second apply
   when: cluster_again is not skipped
