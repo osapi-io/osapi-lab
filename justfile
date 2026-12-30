@@ -59,8 +59,21 @@ fetch:
 test:
     just md-fmt-check
     just just-fmt-check
+    just int-switch-check
     just ansible-test
     packer fmt -check packer
+
+# Fail on a switch of osapi's integration suite in this justfile
+#
+# test/integration/runs.txt of osapi has the switches of each run, and just int
+# gives only where the suite runs. Thus the lab runs the switches that CI runs.
+int-switch-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if grep -noE 'OSAPI_INTEGRATION_[A-Z_]+' justfile | grep -vE ':OSAPI_INTEGRATION_(OSAPIFILE|HOST_SHELL|TARGET|CLIENT)$'; then
+        echo "the switches of the suite are in test/integration/runs.txt of osapi" >&2
+        exit 1
+    fi
 
 # Format and lint before committing
 ready:
@@ -217,6 +230,10 @@ int *vms:
     # because they write the same host. Each run writes its result next to
     # its log. go test passes when LAB_INT_RUN matches no test, so its log
     # decides that.
+    # Each run is the run deployment of test/integration/runs.txt of osapi,
+    # which the Go Integration workflow runs on its VMs: just int-run sets its
+    # switches, and this recipe gives only where the suite runs, which
+    # int-switch-check checks.
     # OSAPI_INTEGRATION_HOST_SHELL is how the suite reaches the VM as a user
     # with passwordless sudo, as just ssh does: the report of verify reads the
     # records of the agent's policy on the VM through it.
@@ -227,8 +244,7 @@ int *vms:
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
-                OSAPI_INTEGRATION_WRITES=1 OSAPI_INTEGRATION_WRITE_BEHAVIORS=1 \
-                GOFLAGS="-timeout=45m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just go-unit-int) > "$log" 2>&1 &&
+                GOFLAGS="-timeout=45m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just int-run deployment) > "$log" 2>&1 &&
                 ! grep -qF '[no tests to run]' "$log"; then
                 echo ok > "${log%.log}.result"
             else
