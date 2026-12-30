@@ -327,11 +327,15 @@ xbuild *args:
         (.error // empty | "  error: \(.)")' <<< "$out" 2>/dev/null
     jaq -e '(.results | length > 0) and all(.results[]; .status == "ok")' <<< "$out" > /dev/null 2>&1 ||
         failed+=(acme.grub)
-    echo "== osapi client reconciler get --name acme.tick --json"
-    out=$("${osapi[@]}" client reconciler get --name acme.tick --json)
-    jaq -r 'if .error then "  error: \(.error)"
-        else "  \(.name)  \(.status)  \(.last_error // "")" end' <<< "$out" 2>/dev/null
-    jaq -e '.status == "healthy"' <<< "$out" > /dev/null 2>&1 || failed+=(acme.tick)
+    # audit-sink-acme-relay is the reconciler of the sink acme-relay of the type
+    # acme.relay. A batch that the type did not write makes it not healthy.
+    for name in acme.tick audit-sink-acme-relay; do
+        echo "== osapi client reconciler get --name $name --json"
+        out=$("${osapi[@]}" client reconciler get --name "$name" --json)
+        jaq -r 'if .error then "  error: \(.error)"
+            else "  \(.name)  \(.status)  \(.last_error // "")" end' <<< "$out" 2>/dev/null
+        jaq -e '.status == "healthy"' <<< "$out" > /dev/null 2>&1 || failed+=("$name")
+    done
     just int ${vms[@]+"${vms[@]}"} || failed+=(int)
     # The tool of osapi-mcp reads ausearch and journalctl -k on each VM. A
     # denial of the domain or the profile of osapi fails the run, as in osapi's
