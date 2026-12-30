@@ -49,7 +49,7 @@ var Group = endpoint.Define(
 	endpoint.Area(types.AreaConfig),
 	endpoint.Prefix("node/{hostname}"),
 	endpoint.Uses[dispatch.Deps](),
-	endpoint.Tag("acme.grub_operations", "Acme.grub", "The defaults of GRUB on the host"),
+	endpoint.Tag("acme.grub_operations", "acme.grub", "The defaults of GRUB on the host"),
 	endpoint.CommandNotes("The [acme.grub behavior](../../../../../reference/behaviors/config/acme.grub/acme.grub.md) page tells where the behavior runs, what it is built on and its settings."),
 	endpoint.Doc[types.RowStatus](dispatch.RowStatusDoc),
 	endpoint.Get[GetRequest, AcmeGrubGetResponse]("get").

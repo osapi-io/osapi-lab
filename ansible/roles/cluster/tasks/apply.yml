@@ -6,6 +6,59 @@
 # the agent of each host is Ready. Runs on the machine running Ansible, after
 # main.yml.
 
+# A controller does not start with a sink of a type that its build does not have,
+# and the apply puts the build on the host before the spec. Thus, before a build
+# with no type acme.relay goes on a controller with the sink lab_acme_sink, the
+# lab takes the sink out of the spec. The Cluster reconciler of the build that
+# runs writes the config of the controller again, and starts it again.
+- name: Read the sinks of the controller
+  when: (build_extension_module | default('')) != lab_acme_module
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'audit', 'sink', 'list', '--json'] }}"
+  register: cluster_sinks
+  failed_when: false
+  changed_when: false
+
+- name: Read the spec of the cluster
+  when: >-
+    cluster_sinks is not skipped and cluster_sinks.rc == 0
+    and lab_acme_sink.name in ((cluster_sinks.stdout | from_json).get('items') or []) | map(attribute='name') | list
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'cluster', 'get', '--json'] }}"
+  register: cluster_spec
+  changed_when: false
+
+- name: Write the spec with no sink of the sample
+  when: cluster_spec is not skipped
+  ansible.builtin.copy:
+    content: >-
+      {% set got = cluster_spec.stdout | from_json %}
+      {% set keys = got.spec.config.controller | dict2items
+         | rejectattr('key', 'equalto', 'controller.audit.sinks') | items2dict %}
+      {{ got.spec | combine({'config': got.spec.config | combine({'controller': keys})}) | to_json }}
+    dest: "{{ cluster_dir }}/spec-no-sink.json"
+    mode: "0600"
+
+- name: Take the sink of the sample out of the spec
+  when: cluster_spec is not skipped
+  ansible.builtin.command:
+    argv: >-
+      {{ lab_cli + ['client', 'cluster', 'update', '--file', cluster_dir ~ '/spec-no-sink.json',
+         '--revision', (cluster_spec.stdout | from_json).revision | string, '--json'] }}
+  changed_when: true
+
+- name: Wait for the controller with no sink of the sample
+  when: cluster_spec is not skipped
+  ansible.builtin.command:
+    argv: "{{ lab_cli + ['client', 'audit', 'sink', 'list', '--json'] }}"
+  register: cluster_sinks_after
+  until: >-
+    cluster_sinks_after.rc == 0
+    and lab_acme_sink.name not in ((cluster_sinks_after.stdout | from_json).get('items') or []) | map(attribute='name') | list
+  retries: 30
+  delay: 10
+  changed_when: false
+
 # The command writes the config of the client beside the cluster file. Its output
 # has the admin token, so no task prints it. The standard error has none, and
 # says which VM failed and why. osapi reads only ~/.ssh/known_hosts, so it gets a

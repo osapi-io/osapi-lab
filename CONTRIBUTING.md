@@ -280,8 +280,9 @@ has the steps of the run, and tells why each step is necessary.
 `just deploy` and `just bump` build osapi with `go build`, so no extension runs
 in them. `just xbuild` builds osapi with `osapi xbuild` and the sample extension
 `extensions/acme`, which has a part of each kind: the behavior `acme.grub`, the
-gohai collector `acme.hostname`, the endpoint group `acme.greet` and the
-reconciler `acme.tick`. Start `just mcp` first, then run it in a session:
+gohai collector `acme.hostname`, the endpoint group `acme.greet`, the reconciler
+`acme.tick` and the sink type `acme.relay`. Start `just mcp` first, then run it
+in a session:
 
 ```bash
 just lab-session osapi-1064 "just xbuild ubuntu-1 fedora-1"
@@ -299,9 +300,11 @@ just bump                                       # back to the go build
    module, with the admin token of `.lab/config/osapi.yaml`. Then it applies
    again. The output names the request.
 3. It calls each part, then runs `just int` on the VMs that you name. A call of
-   the behavior fails the run when a host does not have the status `ok`. A call
-   of the reconciler fails the run when its status is not `healthy`. The CLI
-   exits 0 when a host fails, so the run reads each answer with `--json`.
+   the behavior fails the run when a host does not have the status `ok`. The run
+   reads the reconciler `acme.tick` and the reconciler of the sink,
+   `audit-sink-acme-relay`. A reconciler whose status is not `healthy` fails the
+   run. The CLI exits 0 when a host fails, so the run reads each answer with
+   `--json`.
 4. It reads the denials of each VM since its start with the `denials` tool of
    the MCP server. A denial of `osapi_agent_t` or of the profile `osapi-agent`
    fails the run, and so does a VM that the tool cannot read.
@@ -314,6 +317,25 @@ for the read of the behavior fails the run at step 3. A denial of the read of
 the behavior or of the collector fails it at step 4. On openSUSE, the denials
 tool finds no denial for a read that the policy refuses. Thus on openSUSE the
 run does not find a refused read of the collector.
+
+With the sample, the cluster file gives the controller the sink `acme-relay` of
+the type `acme.relay`, which `lab_acme_sink` in `ansible/group_vars/all.yml`
+sets. The sink starts at the next audit entry, and gets each action. It appends
+each audit entry to `/var/lib/osapi/controller/acme-relay.jsonl` on
+`controller-1`, as one line of JSON. Only the controller and root can read the
+file. To read it, open a shell on the VM, then read the file as root:
+
+```bash
+just ssh controller-1
+sudo tail -n 5 /var/lib/osapi/controller/acme-relay.jsonl
+```
+
+`osapi client audit sink list` shows the position, the backlog and the last
+error of the sink. A go build has no type `acme.relay`, and a controller does
+not start with a sink of a type that its build does not have. Thus `just bump`
+after `just xbuild` first takes the sink out of the spec, with
+`osapi client cluster update`, and waits until the controller does not have it.
+Then it applies a cluster file with no sink.
 
 A module of a directory, `--with <module>=<dir>`, has no `go.sum` hash, and the
 controller signs no such build. Thus the run builds the module at a version.

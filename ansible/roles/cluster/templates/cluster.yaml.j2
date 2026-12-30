@@ -22,7 +22,9 @@ tls:
 binaries:
   linux/arm64: {{ lab_state }}/bin/osapi-linux-arm64
 # The Cluster reconciler writes these in the configs of NATS and the controller.
-config: {{ lab_cluster_config | to_json }}
+# A build with the sample extension adds the sink lab_acme_sink.
+config: {{ lab_cluster_config | combine({'controller': {'controller.audit.sinks': [lab_acme_sink]}}
+  if (build_extension_module | default('')) == lab_acme_module else {}, recursive=true) | to_json }}
 hosts:
 {% for vm in lab_vms %}
   - address: {{ lab_tailnet_prefix }}{{ vm.name }}.{{ lab_tailnet_domain }}

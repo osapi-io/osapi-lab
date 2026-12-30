@@ -129,6 +129,18 @@ lab_cluster_config:
   controller:
     controller.pki.delete_after: 24h
     nats.kv.ttl: 24h
+# A build with the sample extension, as `just xbuild` makes it, also gives the
+# controller this sink of the audit log, of the sink type acme.relay of
+# extensions/acme. It appends each new audit entry to the file, as one line of
+# JSON, in the state directory of the controller on controller-1. A go build has
+# no type acme.relay, and osapi cluster validate refuses a sink of it.
+lab_acme_module: example.com/acme/osapi-sample
+lab_acme_sink:
+  name: acme-relay
+  type: acme.relay
+  start: new
+  config:
+    path: /var/lib/osapi/controller/acme-relay.jsonl
 
 # Each VM is a machine of the tailnet, with this prefix before its name and this
 # tag. The domain of the tailnet is that of the hub. The key is an ephemeral
