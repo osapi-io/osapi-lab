@@ -1,9 +1,12 @@
 ---
-# The VMs whose images the run bakes: each that is missing or was baked from a
-# different packer directory, or each with lab_images_rebuild. A VM that
-# upgrades in place gets an image only while it does not exist.
+# The VMs whose images the run bakes: each that is missing or has a different
+# fingerprint, or each with lab_images_rebuild. A VM that upgrades in place gets
+# an image only while it does not exist.
 lab_images_vms: "{{ lab_replace_vms }}"
 lab_images_rebuild: "{{ lab_mode == 'rebuild' }}"
+# What the image of lab_images_vm is baked from: the packer directory and the
+# memory of the VM. The hub records it beside the image.
+lab_images_fingerprint: "{{ lab_image_tag }} memory_gb={{ lab_images_vm.memory_gb }}"
 # Delete the images that no VM uses (tasks/prune.yml). Only a run on each VM
 # prunes: a run on some VMs leaves the images that the others run from.
 lab_images_prune: "{{ lab_mode in ['deploy', 'rebuild'] and not lab_only_vms }}"

@@ -1,3 +1,5 @@
 ---
 # The security module that lab_vms declares for the VM: selinux or apparmor.
 vm_check_module: "{{ (lab_vms | selectattr('name', 'equalto', inventory_hostname) | first).security_module }}"
+# The memory that lab_vms declares for the VM, in GB.
+vm_check_memory_gb: "{{ (lab_vms | selectattr('name', 'equalto', inventory_hostname) | first).memory_gb }}"

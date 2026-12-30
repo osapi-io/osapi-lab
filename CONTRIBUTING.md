@@ -114,8 +114,13 @@ it.
 | Remove the lab from the hub                     | `just teardown`                    | the hub      |
 
 Do not keep work inside a VM. A VM is its image: `deploy` replaces a VM with a
-clone of its new image when `packer/` changed, and `rebuild` replaces each VM.
-You then lose all changes inside the VMs.
+clone of its new image when `packer/` or the `memory_gb` of the VM changed, and
+`rebuild` replaces each VM. You then lose all changes inside the VMs.
+
+`memory_gb` in `lab_vms` of `ansible/group_vars/all.yml` is the memory of each
+VM. Packer bakes it into the image, and the clone gets it from the image.
+`controller-1` has 4 GB, because NATS used close to 2 GB under `just int` on
+five VMs. Each other VM has 2 GB. Each run checks the memory of each VM.
 
 `controller-1`, which runs NATS, the controller and an agent, and `debian-lts`
 are the exceptions. They have `upgrade_in_place: true` in
@@ -124,7 +129,8 @@ on them, and waits until each agent is `Ready`. The run fails if the agent does
 not come back. Thus `debian-lts` keeps its machine ID, its consumers and its job
 history, as a host that an operator upgrades. Its `IMAGE` in `just list` stays
 the image of its first clone, and its `OSAPI` is the last build. `just rebuild`
-replaces it, and its history starts again.
+replaces it, and its history starts again. Each of the two gets a new
+`memory_gb` only from a rebuild.
 
 `just restart`, `just stop` and `just start` do not use the cluster file.
 `start` also joins a VM to the tailnet again, because Tailscale removes a VM
