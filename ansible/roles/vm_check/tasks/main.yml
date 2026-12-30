@@ -71,3 +71,23 @@
   changed_when: false
   failed_when: vm_check_labels.rc != 0 or vm_check_labels.stdout | length > 0
   check_mode: false
+
+# A clone has the memory of its image, and the image has memory_gb of lab_vms. A
+# VM that was cloned from an image of a different memory has a different
+# MemTotal. MemTotal is a little less than the memory of the VM, because the
+# kernel keeps a part for itself, so the check permits up to 1 GB less.
+- name: Check that the VM has the memory of lab_vms
+  ansible.builtin.command:
+    argv:
+      - awk
+      - -v
+      - gb={{ vm_check_memory_gb | int }}
+      - >-
+        /^MemTotal:/ && ($2 <= (gb - 1) * 1048576 || $2 > gb * 1048576) {
+        print "MemTotal is " $2 " kB, and memory_gb in lab_vms is " gb
+        ". Run just rebuild with the name of the VM." }
+      - /proc/meminfo
+  register: vm_check_memory
+  changed_when: false
+  failed_when: vm_check_memory.rc != 0 or vm_check_memory.stdout | length > 0
+  check_mode: false

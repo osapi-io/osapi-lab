@@ -25,19 +25,20 @@
 - name: Name the local base of each distribution that has one
   ansible.builtin.set_fact:
     lab_images_bases: "{{ dict(lab_images_bases_sum.stdout_lines | map('split', ' ') | list) }}"
-- name: Name what each image is baked from
-  ansible.builtin.set_fact:
-    lab_images_fingerprint: "{{ lab_image_tag }}"
 - name: List the images on the hub
   ansible.builtin.command: tart list --quiet --source local
   register: lab_images_present
   changed_when: false
   check_mode: false
-- name: Read the fingerprint each image was baked from
-  ansible.builtin.command: cat {{ (lab_hub_state_abs ~ '/images/img-' ~ item.name ~ '-' ~ lab_image_tag ~ '.fingerprint') | quote }}
+# rc is 0 when the image was baked from its fingerprint, lab_images_fingerprint.
+- name: Compare each image with its fingerprint
+  ansible.builtin.shell: >-
+    test "$(cat {{ (lab_hub_state_abs ~ '/images/img-' ~ lab_images_vm.name ~ '-' ~ lab_image_tag ~ '.fingerprint') | quote }})"
+    = {{ lab_images_fingerprint | quote }}
   loop: "{{ lab_images_vms }}"
   loop_control:
-    label: "{{ item.name }}"
+    loop_var: lab_images_vm
+    label: "{{ lab_images_vm.name }}"
   register: lab_images_baked
   changed_when: false
   failed_when: false
@@ -52,8 +53,8 @@
                                     | map('regex_replace', '^lab-', '') | list)
          | list }}
     lab_images_stale: >-
-      {{ lab_images_baked.results | rejectattr('stdout', 'equalto', lab_images_fingerprint)
-         | map(attribute='item') | list }}
+      {{ lab_images_baked.results | rejectattr('rc', 'equalto', 0)
+         | map(attribute='lab_images_vm') | list }}
     lab_images_missing: >-
       {{ lab_images_vms | rejectattr('name', 'in', lab_images_present.stdout_lines
                                             | map('regex_replace', '^img-', '')
@@ -94,8 +95,8 @@
 - name: Record the packer directory of each current image
   vars:
     lab_images_current: >-
-      {{ lab_images_baked.results | selectattr('stdout', 'equalto', lab_images_fingerprint)
-         | map(attribute='item') | list }}
+      {{ lab_images_baked.results | selectattr('rc', 'equalto', 0)
+         | map(attribute='lab_images_vm') | list }}
   ansible.builtin.copy:
     dest: "{{ lab_hub_state_abs }}/images/{{ item.name }}.packer.sum"
     content: "{{ lab_image_tag }}\n"

@@ -19,6 +19,7 @@
       distro: "{{ lab_images_vm.image }}"
       base_image: "{{ lab_images_bases[lab_images_vm.image] | default('') }}"
       image_tag: "{{ lab_image_tag }}"
+      memory_gb: "{{ lab_images_vm.memory_gb }}"
       ssh_pubkey: "{{ lookup('ansible.builtin.file', lab_ssh_key ~ '.pub') }}"
 
 # current.yml reads it: a bump copies a build into a VM, so it must not run

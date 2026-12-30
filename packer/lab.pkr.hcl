@@ -37,6 +37,11 @@ variable "image_tag" {
   description = "A checksum of this directory, which the image is baked from."
 }
 
+variable "memory_gb" {
+  type        = number
+  description = "The memory of the VM in GB, memory_gb of its entry in lab_vms. A clone of the image has the same memory."
+}
+
 variable "ssh_pubkey" {
   type        = string
   description = "The lab's SSH public key, so `just ssh` reaches the VM."
@@ -123,7 +128,7 @@ source "tart-cli" "vm" {
   vm_base_name = local.base_images[var.distro]
   vm_name      = local.image
   cpu_count    = 2
-  memory_gb    = 2
+  memory_gb    = var.memory_gb
   disk_size_gb = 20
   headless     = true
   # The Cirrus Labs Linux images ship with this account, and the seed of a

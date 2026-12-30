@@ -18,27 +18,39 @@
 # controller and an agent, because osapi cluster apply puts NATS and the
 # controller on one host. It upgrades in place, because it has the NATS operator,
 # the keys and the JetStream store: a new one is a new cluster.
+#
+# memory_gb is the memory of the VM. Packer bakes it into the image, and the
+# clone gets it from the image. A change to it bakes the image again. A VM that
+# upgrades in place gets it only when a `rebuild` replaces the VM.
+# controller-1 has 4, because NATS used close to 2 GB under `just int` on five
+# VMs, and the kernel stopped it on a VM of 2 GB.
 lab_vms:
   - name: controller-1
     image: ubuntu
     security_module: apparmor
+    memory_gb: 4
     upgrade_in_place: true
     roles: [nats, controller, agent]
   - name: ubuntu-1
     image: ubuntu
     security_module: apparmor
+    memory_gb: 2
   - name: debian-1
     image: debian
     security_module: apparmor
+    memory_gb: 2
   - name: fedora-1
     image: fedora
     security_module: selinux
+    memory_gb: 2
   - name: opensuse-1
     image: opensuse
     security_module: selinux
+    memory_gb: 2
   - name: debian-lts
     image: debian
     security_module: apparmor
+    memory_gb: 2
     upgrade_in_place: true
 
 # --- The run ---
