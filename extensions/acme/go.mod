@@ -6,7 +6,7 @@ require (
 	github.com/avfs/avfs v0.35.0
 	github.com/labstack/echo/v5 v5.5.0
 	github.com/osapi-io/gohai v1.33.1
-	github.com/osapi-io/osapi v0.3.1-0.20261228214114-0d1301b75d5a
+	github.com/osapi-io/osapi v0.3.1-0.20261230013325-99ba70f5df0e
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 )
@@ -93,7 +93,7 @@ require (
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/oklog/ulid/v2 v2.1.2 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
-	github.com/osapi-io/nats-client v1.14.0 // indirect
+	github.com/osapi-io/nats-client v1.16.0 // indirect
 	github.com/osapi-io/nats-server v1.3.1 // indirect
 	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/pb33f/go-yaml v0.1.1 // indirect
