@@ -21,3 +21,7 @@ jobs:
         run: just fetch
       - name: Lint justfiles
         run: just just-fmt-check
+      # just int gives osapi's suite only where it runs: the switches are in
+      # test/integration/runs.txt of osapi, as CI runs them.
+      - name: The switches of the suite
+        run: just int-switch-check
