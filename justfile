@@ -202,9 +202,8 @@ int *vms:
         echo "LAB_INT_TIMEOUT is the minutes of each VM, under the $((ttl * 60)) of lock_session_ttl: $timeout" >&2
         exit 1
     fi
-    # A test of the suite can reboot its VM. debian-lts answered over SSH again
-    # 10 seconds after a reboot on 30 December 2026. vm-check waits up to five
-    # minutes for each VM, so a VM that boots slower also passes.
+    # A test of the suite can reboot its VM. vm-check waits up to five minutes
+    # for each VM, so a VM that boots slowly also passes.
     boot_wait="${LAB_INT_BOOT_WAIT:-300}"
     if ! [[ "$boot_wait" =~ ^[1-9][0-9]*$ ]]; then
         echo "LAB_INT_BOOT_WAIT is the seconds that vm-check waits for each VM: $boot_wait" >&2
