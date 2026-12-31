@@ -191,13 +191,22 @@ int *vms:
     # clients, 90 by default: the longest run and half of it again. Each run
     # gets the time that is left as the timeout of go test, also the second
     # client of a VM that runs both. Thus the runs stop after LAB_INT_TIMEOUT
-    # minutes, also when a test does not end. LAB_INT_TIMEOUT stays under
-    # lock_session_ttl: a session that waits breaks the lock of a session
-    # whose last run is older than that.
+    # minutes, also when a test does not end. The minutes start before the
+    # build. A session that waits breaks the lock of a session whose since is
+    # older than lock_session_ttl, and only an ansible run writes the since.
+    # Thus the recipe writes the since of its session again after the minutes
+    # start, and LAB_INT_TIMEOUT stays under lock_session_ttl.
     timeout="${LAB_INT_TIMEOUT:-90}"
     ttl=$(awk '/^lock_session_ttl:/ {print $2}' ansible/roles/lock/defaults/main.yml)
     if ! [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || [ "$timeout" -ge $((ttl * 60)) ]; then
         echo "LAB_INT_TIMEOUT is the minutes of each VM, under the $((ttl * 60)) of lock_session_ttl: $timeout" >&2
+        exit 1
+    fi
+    started=$(date +%s)
+    deadline=$((started + timeout * 60))
+    if [ -n "${LAB_SESSION:-}" ] && ! just ansible-run lock > "$logs/lock.log" 2>&1; then
+        echo "the lock of session $LAB_SESSION did not get a new since: $logs/lock.log" >&2
+        tail -20 "$logs/lock.log" >&2
         exit 1
     fi
     # The suite has two clients: the CLI, and the SDK, which sends each request
@@ -286,8 +295,6 @@ int *vms:
         exit 130
     }
     pids=()
-    started=$(date +%s)
-    deadline=$((started + timeout * 60))
     trap stop INT TERM
     for vm in $vms; do
         chain "$vm" &
