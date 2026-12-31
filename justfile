@@ -170,7 +170,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), LAB_INT_DIR the directory of the logs (.lab/int), and LAB_INT_TIMEOUT the minutes of each VM for all of its clients (90)
+# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), LAB_INT_DIR the directory of the logs (.lab/int), LAB_INT_TIMEOUT the minutes of each VM for all of its clients (90), and LAB_INT_BOOT_WAIT the seconds that vm-check waits for a VM to answer, as after a reboot by a test (300)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -200,6 +200,13 @@ int *vms:
     ttl=$(awk '/^lock_session_ttl:/ {print $2}' ansible/roles/lock/defaults/main.yml)
     if ! [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || [ "$timeout" -ge $((ttl * 60)) ]; then
         echo "LAB_INT_TIMEOUT is the minutes of each VM, under the $((ttl * 60)) of lock_session_ttl: $timeout" >&2
+        exit 1
+    fi
+    # A test of the suite can reboot its VM. vm-check waits up to five minutes
+    # for each VM, so a VM that boots slowly also passes.
+    boot_wait="${LAB_INT_BOOT_WAIT:-300}"
+    if ! [[ "$boot_wait" =~ ^[1-9][0-9]*$ ]]; then
+        echo "LAB_INT_BOOT_WAIT is the seconds that vm-check waits for each VM: $boot_wait" >&2
         exit 1
     fi
     started=$(date +%s)
@@ -317,7 +324,7 @@ int *vms:
     done
     # A suite can pass on a VM that it broke, so each VM is checked after it.
     log="$logs/vm-check.log"
-    if just ansible-run vm-check -e "lab_only=$(echo $vms | tr ' ' ,)" -e "vm_check_since=$started" > "$log" 2>&1; then
+    if just ansible-run vm-check -e "lab_only=$(echo $vms | tr ' ' ,)" -e "vm_check_since=$started" -e "vm_check_boot_wait=$boot_wait" > "$log" 2>&1; then
         echo "   ok    vm-check  $log"
     else
         echo "   FAIL  vm-check  $log"

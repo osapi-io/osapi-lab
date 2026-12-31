@@ -37,6 +37,12 @@
   hosts: vms
   gather_facts: false
   become: true
+  pre_tasks:
+    - name: Wait for the VM to answer
+      when: inventory_hostname in (lab_targets | map(attribute='name'))
+      ansible.builtin.include_role:
+        name: vm_check
+        tasks_from: wait
   roles:
     - role: vm_check
       when: inventory_hostname in (lab_targets | map(attribute='name'))
