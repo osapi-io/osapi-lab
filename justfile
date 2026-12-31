@@ -170,7 +170,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
+# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), LAB_INT_DIR the directory of the logs (.lab/int), and LAB_INT_TIMEOUT the minutes of each VM for all of its clients (90)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -184,10 +184,31 @@ int *vms:
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
-    # The suite needs up to 31 minutes on a VM of the lab when five VMs run it
-    # at the same time, because their runs share one controller: more than
-    # go test's default of 10m, and than the 30m of osapi's go-int workflow,
-    # whose runs each have a controller.
+    # A full run took 48 to 57 minutes on each VM of the lab on 30 December
+    # 2026, with five VMs at the same time, because their runs share one
+    # controller. A VM of osapi's go-int workflow has its own controller, and
+    # takes 28 minutes. Each VM has LAB_INT_TIMEOUT minutes for all of its
+    # clients, 90 by default: the longest run and half of it again. Each run
+    # gets the time that is left as the timeout of go test, also the second
+    # client of a VM that runs both. Thus the runs stop after LAB_INT_TIMEOUT
+    # minutes, also when a test does not end. The minutes start before the
+    # build. A session that waits breaks the lock of a session whose since is
+    # older than lock_session_ttl, and only an ansible run writes the since.
+    # Thus the recipe writes the since of its session again after the minutes
+    # start, and LAB_INT_TIMEOUT stays under lock_session_ttl.
+    timeout="${LAB_INT_TIMEOUT:-90}"
+    ttl=$(awk '/^lock_session_ttl:/ {print $2}' ansible/roles/lock/defaults/main.yml)
+    if ! [[ "$timeout" =~ ^[1-9][0-9]*$ ]] || [ "$timeout" -ge $((ttl * 60)) ]; then
+        echo "LAB_INT_TIMEOUT is the minutes of each VM, under the $((ttl * 60)) of lock_session_ttl: $timeout" >&2
+        exit 1
+    fi
+    started=$(date +%s)
+    deadline=$((started + timeout * 60))
+    if [ -n "${LAB_SESSION:-}" ] && ! just ansible-run lock > "$logs/lock.log" 2>&1; then
+        echo "the lock of session $LAB_SESSION did not get a new since: $logs/lock.log" >&2
+        tail -20 "$logs/lock.log" >&2
+        exit 1
+    fi
     # The suite has two clients: the CLI, and the SDK, which sends each request
     # of the CLI through its typed method for the operation, as osapi's go-int
     # workflow does. One VM runs both. Two or more VMs take one each, in turn,
@@ -238,16 +259,19 @@ int *vms:
     # with passwordless sudo, as just ssh does: the report of verify reads the
     # records of the agent's policy on the VM through it.
     chain() {
-        local vm=$1 client log
+        local vm=$1 client log left
         for client in $(clients_of "$vm"); do
             log="$logs/$vm-$client.log"
-            if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
+            # go test takes -timeout=0 as no timeout, so a run with no time left does not start.
+            left=$((deadline - $(date +%s)))
+            if [ "$left" -gt 0 ] && (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
-                GOFLAGS="-timeout=45m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just int-run deployment) > "$log" 2>&1 &&
+                GOFLAGS="-timeout=${left}s${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just int-run deployment) > "$log" 2>&1 &&
                 ! grep -qF '[no tests to run]' "$log"; then
                 echo ok > "${log%.log}.result"
             else
+                [ "$left" -gt 0 ] || echo "the $timeout minutes of LAB_INT_TIMEOUT ended before this client" > "$log"
                 echo fail > "${log%.log}.result"
             fi
         done
@@ -271,7 +295,6 @@ int *vms:
         exit 130
     }
     pids=()
-    started=$(date +%s)
     trap stop INT TERM
     for vm in $vms; do
         chain "$vm" &
