@@ -170,7 +170,7 @@ _lab mode *targets:
     if [ ${#tags[@]} -gt 0 ]; then args+=(--tags "$(IFS=,; echo "${tags[*]}")"); fi
     just ansible-run lab "${args[@]}" ${extra[@]+"${extra[@]}"}
 
-# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), and LAB_INT_DIR the directory of the logs (.lab/int)
+# Run osapi's integration suite against each VM of the lab but controller-1, or the VMs named, such as `just int ubuntu-1 fedora-1`, with the write tests that CI runs, through the CLI and through the SDK; run it in a lab-session. Two or more VMs share the clients: each VM takes one, in turn. LAB_INT_RUN names the tests to run, as go test -run does, such as TestBehaviorSmokeSuite/TestWrites/hostname_update. LAB_OSAPI names the osapi checkout (../osapi), LAB_INT_CLIENTS the clients of each VM (cli sdk), LAB_INT_DIR the directory of the logs (.lab/int), and LAB_INT_TIMEOUT the timeout of go test for each run (90m)
 [group('lab')]
 int *vms:
     #!/usr/bin/env bash
@@ -184,10 +184,12 @@ int *vms:
     fi
     logs="${LAB_INT_DIR:-.lab/int}"
     mkdir -p "$logs"
-    # The suite needs up to 31 minutes on a VM of the lab when five VMs run it
-    # at the same time, because their runs share one controller: more than
-    # go test's default of 10m, and than the 30m of osapi's go-int workflow,
-    # whose runs each have a controller.
+    # A full run took 48 to 57 minutes on each VM of the lab on 30 December
+    # 2026, with five VMs at the same time, because their runs share one
+    # controller. A VM of osapi's go-int workflow has its own controller, and
+    # takes 28 minutes. LAB_INT_TIMEOUT is the timeout of go test for each run,
+    # 90m by default: the longest run and half of it again. Thus a test that
+    # does not end cannot hold the lab for more than 90 minutes.
     # The suite has two clients: the CLI, and the SDK, which sends each request
     # of the CLI through its typed method for the operation, as osapi's go-int
     # workflow does. One VM runs both. Two or more VMs take one each, in turn,
@@ -244,7 +246,7 @@ int *vms:
             if (cd "$osapi" && OSAPI_INTEGRATION_OSAPIFILE={{ justfile_directory() }}/.lab/config/osapi.yaml \
                 OSAPI_INTEGRATION_HOST_SHELL="ssh -F {{ justfile_directory() }}/.lab/ssh/config $vm" \
                 OSAPI_INTEGRATION_TARGET="$vm" OSAPI_INTEGRATION_CLIENT="$client" \
-                GOFLAGS="-timeout=45m${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just int-run deployment) > "$log" 2>&1 &&
+                GOFLAGS="-timeout=${LAB_INT_TIMEOUT:-90m}${LAB_INT_RUN:+ -run=$LAB_INT_RUN}" mise exec -- just int-run deployment) > "$log" 2>&1 &&
                 ! grep -qF '[no tests to run]' "$log"; then
                 echo ok > "${log%.log}.result"
             else
