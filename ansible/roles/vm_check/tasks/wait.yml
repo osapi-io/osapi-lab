@@ -1,0 +1,18 @@
+---
+# Waits for a VM to answer over SSH before the check reads it. A test of the
+# suite can reboot its VM, and the suite can end before the VM is up again
+# (osapi-io/osapi-lab#206).
+#
+# vm_check_boot_wait is the seconds that the VM gets to answer, required.
+- name: Wait for the VM to answer
+  block:
+    - name: Wait for the VM to answer
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ vm_check_boot_wait }}"
+  rescue:
+    - name: Name the VM that did not answer
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }} did not answer over SSH in {{ vm_check_boot_wait }}
+          seconds. A test can reboot a VM. Look at it with `just ssh {{ inventory_hostname }}`.
+          LAB_INT_BOOT_WAIT of `just int` sets the seconds.

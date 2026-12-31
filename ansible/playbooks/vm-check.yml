@@ -37,23 +37,12 @@
   hosts: vms
   gather_facts: false
   become: true
-  # A test of the suite can reboot its VM, and the suite can end before the VM
-  # is up again (osapi-io/osapi-lab#206). Thus each VM gets vm_check_boot_wait
-  # seconds, required, to answer over SSH before the check reads it.
   pre_tasks:
     - name: Wait for the VM to answer
       when: inventory_hostname in (lab_targets | map(attribute='name'))
-      block:
-        - name: Wait for the VM to answer
-          ansible.builtin.wait_for_connection:
-            timeout: "{{ vm_check_boot_wait }}"
-      rescue:
-        - name: Name the VM that did not answer
-          ansible.builtin.fail:
-            msg: >-
-              {{ inventory_hostname }} did not answer over SSH in {{ vm_check_boot_wait }}
-              seconds. A test can reboot a VM. Look at it with `just ssh {{ inventory_hostname }}`.
-              LAB_INT_BOOT_WAIT of `just int` sets the seconds.
+      ansible.builtin.include_role:
+        name: vm_check
+        tasks_from: wait
   roles:
     - role: vm_check
       when: inventory_hostname in (lab_targets | map(attribute='name'))
