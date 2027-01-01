@@ -60,9 +60,9 @@
   changed_when: false
 
 # The command writes the config of the client beside the cluster file. Its output
-# has the admin token, so no task prints it. The standard error has none, and
-# says which VM failed and why. osapi reads only ~/.ssh/known_hosts, so it gets a
-# home of its own. With --json it prints one JSON object for each event, then its
+# has the admin token, so no task prints it: "Say why the apply failed" takes
+# only the errors from it. osapi reads only ~/.ssh/known_hosts, so it gets a home
+# of its own. With --json it prints one JSON object for each event, then its
 # result on the last line, which the task reads.
 - name: Run osapi cluster apply
   no_log: true
@@ -114,7 +114,17 @@
   ansible.builtin.set_fact:
     cluster_out: "{{ cluster_again }}"
 
+# A failed wait prints the output, with the admin token, as the last line of the
+# standard output. It writes nothing to the standard error. Thus the task takes
+# only the error of each host that needs attention, or the error of the phase
+# that failed. An apply with no JSON on its standard output says why on the
+# standard error.
 - name: Say why the apply failed
   when: cluster_out.rc != 0
   ansible.builtin.fail:
-    msg: "{{ cluster_out.stderr }}"
+    msg: >-
+      {%- set line = cluster_out.stdout_lines | default([]) | last | default('') -%}
+      {%- set got = line | from_json if line.startswith('{') else {} -%}
+      {%- set hosts = got.get('attention') or [] -%}
+      {{ hosts | map(attribute='address') | zip(hosts | map(attribute='error')) | map('join', ': ') | join('; ')
+         or got.get('error') or cluster_out.stderr }}
