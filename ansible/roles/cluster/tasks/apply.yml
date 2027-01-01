@@ -60,10 +60,10 @@
   changed_when: false
 
 # The command writes the config of the client beside the cluster file. Its output
-# has the admin token, so no task prints it: the last task takes only its
-# errors. osapi reads only ~/.ssh/known_hosts, so it gets a home of its own. With
-# --json it prints one JSON object for each event, then its result on the last
-# line, which the task reads.
+# has the admin token, so no task prints it: "Say why the apply failed" takes
+# only the errors from it. osapi reads only ~/.ssh/known_hosts, so it gets a home
+# of its own. With --json it prints one JSON object for each event, then its
+# result on the last line, which the task reads.
 - name: Run osapi cluster apply
   no_log: true
   ansible.builtin.command:
@@ -115,9 +115,10 @@
     cluster_out: "{{ cluster_again }}"
 
 # A failed wait prints the output, with the admin token, as the last line of the
-# standard output, and no standard error. Thus the task takes only the error of
-# each host that needs attention, or the error of the phase that failed. An
-# apply with no JSON on its standard output says why on the standard error.
+# standard output. It writes nothing to the standard error. Thus the task takes
+# only the error of each host that needs attention, or the error of the phase
+# that failed. An apply with no JSON on its standard output says why on the
+# standard error.
 - name: Say why the apply failed
   when: cluster_out.rc != 0
   ansible.builtin.fail:
